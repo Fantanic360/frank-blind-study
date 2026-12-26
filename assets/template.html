@@ -1,0 +1,787 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="cinema">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>__PAGE_TITLE__</title>
+  <style>
+    /* Velvet Cinema Art Monograph (MUBI / Criterion Private Screening Room) */
+    :root {
+      --bg: #11100f;
+      --bg-elev: #191715;
+      --bg-glow: rgba(214, 179, 124, 0.085);
+      --ink: #f1ece2;
+      --ink-2: #a59d90;
+      --ink-3: #6c665c;
+      --rule: rgba(241, 236, 226, 0.10);
+      --rule-strong: rgba(241, 236, 226, 0.22);
+      --gold: #cfa365;
+      --gold-soft: rgba(207, 163, 101, 0.16);
+      --crimson: #b83b30;
+      --ok: #67c494;
+      --frame-halo: 0 30px 90px rgba(0, 0, 0, 0.85), 0 0 0 1px rgba(241, 236, 226, 0.12), 0 0 60px rgba(207, 163, 101, 0.06);
+      --serif: "Songti SC", "STSong", "Noto Serif CJK SC", "Source Han Serif SC", Georgia, serif;
+      --sans: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      --shot-count: __SHOT_COUNT__;
+      --frame-ar: __ASPECT_RATIO__;
+    }
+
+    [data-theme="paper"] {
+      --bg: #ede7dc;
+      --bg-elev: #e3dbcc;
+      --bg-glow: rgba(184, 59, 48, 0.04);
+      --ink: #1b1916;
+      --ink-2: #5b554c;
+      --ink-3: #8c8478;
+      --rule: rgba(27, 25, 22, 0.12);
+      --rule-strong: rgba(27, 25, 22, 0.26);
+      --gold: #94631e;
+      --gold-soft: rgba(148, 99, 30, 0.11);
+      --crimson: #a32e24;
+      --ok: #256f49;
+      --frame-halo: 0 24px 60px rgba(26, 22, 16, 0.18), 0 0 0 1px rgba(27, 25, 22, 0.12);
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+    html { -webkit-text-size-adjust: 100%; overflow-x: clip; }
+    body {
+      margin: 0; padding: 0;
+      overflow-x: clip;
+      background-color: var(--bg);
+      background-image: radial-gradient(ellipse 75% 42% at 50% 0%, var(--bg-glow) 0%, transparent 72%);
+      color: var(--ink);
+      font-family: var(--sans);
+      font-size: 14px;
+      line-height: 1.65;
+      min-height: 100vh;
+      -webkit-font-smoothing: antialiased;
+      transition: background-color 240ms ease, color 240ms ease;
+    }
+    body::before {
+      content: "";
+      position: fixed; inset: 0; z-index: 0; pointer-events: none;
+      opacity: 0.042;
+      background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 180 180' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.88' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+    }
+    ::selection { background: var(--gold); color: #11100f; }
+    :focus-visible { outline: 1.5px solid var(--gold); outline-offset: 3px; }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+    }
+
+    .page {
+      position: relative; z-index: 1;
+      max-width: 960px;
+      margin: 0 auto;
+      padding: 28px 22px 76px;
+    }
+    @media (min-width: 760px) { .page { padding: 40px 44px 92px; } }
+
+    .masthead {
+      display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 14px 20px;
+      padding-bottom: 18px;
+      border-bottom: 1px solid var(--rule-strong);
+    }
+    .mast-left { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+    .mast-left h1 {
+      margin: 0;
+      font-family: var(--serif);
+      font-weight: 500;
+      font-size: clamp(23px, 3vw, 29px);
+      letter-spacing: 0.04em;
+      line-height: 1.15;
+    }
+    .mast-sub { font-size: 13px; color: var(--ink-2); }
+    .mast-right {
+      display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px;
+      font-size: 12.5px; color: var(--ink-2);
+    }
+    .text-btn {
+      background: none; border: none; padding: 0;
+      font: inherit; color: var(--ink-2); cursor: pointer;
+      transition: color 150ms ease;
+    }
+    .text-btn:hover { color: var(--ink); }
+    .text-btn.active { color: var(--gold); font-weight: 500; }
+    .sep { color: var(--rule-strong); user-select: none; }
+
+    .ruler-wrap { margin: 18px 0 24px; display: flex; flex-direction: column; gap: 8px; }
+    .ruler-meta {
+      display: flex; align-items: baseline; justify-content: space-between; gap: 12px;
+      font-family: var(--mono); font-variant-numeric: tabular-nums; font-size: 12px; color: var(--ink-2);
+    }
+    .ruler-meta strong { color: var(--gold); font-weight: 600; }
+    .ruler-ticks {
+      display: grid; grid-template-columns: repeat(var(--shot-count), minmax(0, 1fr)); gap: 2px;
+      height: 20px; align-items: end; width: 100%; overflow: hidden;
+    }
+    @media (max-width: 600px) { .ruler-ticks { gap: 1px; } }
+    .tick {
+      padding: 0; border: none; background: transparent; height: 20px; min-width: 0; width: 100%;
+      display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 2px;
+      cursor: default;
+    }
+    .tick-bar {
+      width: 100%; height: 5px; background: var(--rule);
+      transition: height 150ms ease, background-color 150ms ease;
+    }
+    .tick.unlocked { cursor: pointer; }
+    .tick.unlocked .tick-bar { height: 9px; background: var(--ink-3); }
+    .tick.unlocked:hover .tick-bar { height: 15px; background: var(--ink); }
+    .tick.current .tick-bar { height: 18px; background: var(--gold); }
+    .tick-dot { width: 3px; height: 3px; border-radius: 50%; background: var(--crimson); }
+
+    .stage { display: flex; flex-direction: column; gap: 18px; }
+
+    .frame-box {
+      position: relative; width: 100%; aspect-ratio: var(--frame-ar);
+      background: #050506; overflow: hidden; margin: 0;
+      border-radius: 2px;
+      box-shadow: var(--frame-halo);
+    }
+    .frame-box img, .frame-box video {
+      position: absolute; inset: 0; width: 100%; height: 100%;
+      object-fit: cover; display: block;
+    }
+    .frame-box video { z-index: 2; background: #000; transition: opacity 70ms ease; }
+
+    .play-btn {
+      position: absolute; top: 14px; right: 14px; z-index: 6;
+      display: inline-flex; align-items: center; gap: 6px;
+      padding: 6px 14px; border-radius: 999px;
+      border: 1px solid rgba(241, 236, 226, 0.28);
+      background: rgba(14, 13, 12, 0.62); backdrop-filter: blur(10px);
+      color: #f3efe7; font-family: var(--mono); font-variant-numeric: tabular-nums;
+      font-size: 12px; font-weight: 500; cursor: pointer;
+      transition: all 160ms ease;
+    }
+    .play-btn:hover, .play-btn.playing {
+      background: var(--gold); border-color: var(--gold); color: #11100f;
+    }
+    .play-btn svg { width: 10px; height: 10px; fill: currentColor; flex-shrink: 0; }
+
+    .clip-track {
+      position: absolute; left: 0; right: 0; bottom: 0; height: 2.5px; z-index: 6;
+      background: rgba(255, 255, 255, 0.14); pointer-events: none;
+    }
+    .clip-fill { height: 100%; width: 0%; background: var(--gold); }
+
+    .caption-bar {
+      display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 16px;
+      padding: 4px 2px 0;
+    }
+    .cap-left { display: flex; align-items: baseline; gap: 16px; flex: 1 1 260px; min-width: 0; }
+    .cap-num {
+      font-family: var(--serif); font-size: 32px; font-weight: 400; line-height: 1;
+      color: var(--gold); flex-shrink: 0; font-variant-numeric: tabular-nums;
+    }
+    .cap-copy h2 {
+      margin: 0; font-family: var(--serif); font-size: 19px; font-weight: 500; line-height: 1.3;
+      letter-spacing: 0.02em;
+    }
+    .cap-copy p {
+      margin: 5px 0 0; font-size: 13.5px; color: var(--ink-2); max-width: 64ch;
+    }
+    .cap-prev {
+      margin: 5px 0 0; font-size: 12px; color: var(--ink-3); max-width: 64ch;
+    }
+    .cap-nav {
+      display: flex; align-items: center; gap: 14px; flex-shrink: 0; font-size: 12.5px;
+    }
+    .cap-nav button:disabled { opacity: 0.25; cursor: not-allowed; }
+
+    .saved-note {
+      padding: 10px 0 10px 14px;
+      border-left: 1px solid var(--gold);
+      font-size: 13.5px; color: var(--ink);
+    }
+    .saved-note span { color: var(--gold); font-weight: 600; margin-right: 8px; }
+
+    .frontier {
+      margin-top: 28px;
+      padding: 24px 0 6px;
+      border-top: 1px solid var(--rule-strong);
+      display: flex; flex-direction: column; gap: 14px;
+    }
+    .f-head {
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 8px;
+      font-size: 12px; color: var(--ink-3);
+    }
+    .f-head strong { color: var(--gold); font-family: var(--mono); font-weight: 500; letter-spacing: 0.04em; }
+    .f-action {
+      margin: 0;
+      font-family: var(--serif);
+      font-size: clamp(18px, 2.2vw, 22px);
+      font-weight: 500;
+      line-height: 1.6;
+      color: var(--ink);
+      max-width: 68ch;
+      letter-spacing: 0.015em;
+    }
+    .f-form { display: flex; flex-wrap: wrap; align-items: stretch; gap: 14px; padding-top: 4px; }
+    .f-input {
+      flex: 1 1 200px; min-width: 0;
+      padding: 11px 0;
+      border: none; border-bottom: 1px solid var(--rule-strong);
+      background: transparent; color: var(--ink);
+      font: inherit; font-size: 14px; outline: none;
+      transition: border-color 160ms ease;
+    }
+    .f-input::placeholder { color: var(--ink-3); }
+    .f-input:focus { border-bottom-color: var(--gold); }
+
+    .kbd-hint { display: inline; }
+    @media (max-width: 560px) {
+      .kbd-hint { display: none; }
+      .f-form .btn-main { width: 100%; }
+    }
+
+    .btn-main {
+      display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+      padding: 10px 24px; border-radius: 2px; border: 1px solid var(--gold);
+      background: var(--gold); color: #11100f;
+      font: inherit; font-size: 13.5px; font-weight: 600; cursor: pointer; white-space: nowrap;
+      transition: opacity 150ms ease, transform 120ms ease;
+    }
+    .btn-main:hover { opacity: 0.9; }
+    .btn-main:active { transform: scale(0.98); }
+
+    .btn-quiet {
+      display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+      padding: 9px 16px; border-radius: 2px;
+      border: 1px solid var(--rule-strong); background: transparent; color: var(--ink);
+      font: inherit; font-size: 13px; font-weight: 400; cursor: pointer; white-space: nowrap;
+      transition: border-color 150ms ease, color 150ms ease;
+    }
+    .btn-quiet:hover { border-color: var(--gold); color: var(--gold); }
+
+    .stream-wrap { display: flex; flex-direction: column; gap: 38px; }
+    .chap-mark {
+      font-family: var(--serif); font-size: 16px; font-weight: 500; color: var(--gold);
+      letter-spacing: 0.06em; padding-bottom: 6px; border-bottom: 1px solid var(--rule);
+    }
+    .stream-shot { display: flex; flex-direction: column; gap: 12px; }
+    .stream-prev { font-size: 12.5px; color: var(--ink-3); }
+
+    .colophon {
+      margin-top: 56px; padding-top: 22px; border-top: 1px solid var(--rule-strong);
+      display: flex; flex-direction: column; gap: 16px;
+    }
+    .colophon-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px; }
+    .colophon-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+    .toast { font-size: 12.5px; color: var(--ok); }
+
+    .prompt-drawer {
+      padding: 16px 18px; background: var(--bg-elev); border-left: 1px solid var(--gold);
+      font-size: 12.5px; line-height: 1.75; color: var(--ink-2); white-space: pre-wrap; margin: 0;
+    }
+
+    .credit-line {
+      padding-top: 14px; border-top: 1px solid var(--rule);
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
+      font-size: 12.5px; color: var(--ink-3);
+    }
+    .credit-line strong { color: var(--ink-2); font-weight: 500; }
+    .credit-line a { color: var(--gold); text-decoration: none; border-bottom: 1px solid var(--gold-soft); padding-bottom: 1px; }
+    .credit-line a:hover { border-bottom-color: var(--gold); }
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+  <main class="page">
+
+    <header class="masthead">
+      <div class="mast-left">
+        <h1>__HEADING_TITLE__</h1>
+        <span class="mast-sub">看当前首帧，按纯剧本动作想下一拍怎么拍；点右上角只播本镜。</span>
+      </div>
+      <nav class="mast-right" aria-label="视图与控制">
+        <button id="mode-btn" class="text-btn" onclick="toggleMode()">全片时间线</button>
+        <span class="sep">/</span>
+        <button id="mute-btn" class="text-btn active" onclick="toggleMute()">声音开</button>
+        <span class="sep">/</span>
+        <button id="theme-btn" class="text-btn" onclick="toggleTheme()">纸面</button>
+        <span class="sep">/</span>
+        <button class="text-btn" onclick="revealAllConfirm()">展开全片</button>
+        <span class="sep">/</span>
+        <button class="text-btn" onclick="resetTimeline()">重来</button>
+      </nav>
+    </header>
+
+    <div class="ruler-wrap">
+      <div class="ruler-meta">
+        <span id="ruler-chap">__FIRST_CHAP__</span>
+        <span id="ruler-pos"><strong>01</strong> / __SHOT_COUNT__</span>
+      </div>
+      <div id="ruler-ticks" class="ruler-ticks" aria-label="逐镜进度刻度尺"></div>
+    </div>
+
+    <section id="view-single" class="stage"></section>
+    <section id="view-stream" class="stream-wrap hidden"></section>
+
+    <section id="frontier" class="frontier" aria-label="下一拍剧本">
+      <div class="f-head">
+        <strong id="next-label">下一拍 · 镜 02</strong>
+        <span class="kbd-hint">空格播放本镜，左右方向键回看</span>
+      </div>
+      <p id="next-action" class="f-action"></p>
+      <div class="f-form">
+        <input id="my-idea" class="f-input" type="text" placeholder="写一句你的拍法（留空直接按回车亮出原片）" />
+        <button class="btn-main" onclick="revealNext()">亮出下一镜</button>
+      </div>
+    </section>
+
+    <footer class="colophon">
+      <div class="colophon-bar">
+        <div class="colophon-actions">
+          <button class="btn-main" onclick="copyReviewPack()">一键复制复盘指令</button>
+          <button class="btn-quiet" onclick="downloadAgentHtml()">
+            <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M8 2.5v8M4.8 7.5L8 10.8l3.2-3.3M2.5 13h11"/></svg>
+            导出笔记 HTML 给 Agent
+          </button>
+          <span id="export-toast" class="toast hidden"></span>
+        </div>
+        <div style="display:flex;align-items:center;gap:14px;font-size:12.5px;color:var(--ink-3)">
+          <span id="note-stat" style="font-family:var(--mono)">已记 0 镜</span>
+          <button id="prompt-toggle" class="text-btn" onclick="togglePromptDrawer()">查看指令原文</button>
+        </div>
+      </div>
+
+      <pre id="agent-prompt" class="prompt-drawer hidden">__AGENT_PROMPT__</pre>
+
+      <div class="credit-line">
+        <span>__CREDIT_HTML__</span>
+        __SOURCE_LINK_HTML__
+      </div>
+    </footer>
+
+  </main>
+
+  <script type="application/json" id="director-blind-study-export">{}</script>
+  <script type="text/plain" id="embedded-video-b64">__MP4_B64__</script>
+
+  <script>
+    const META = __META_JSON__;
+    const SHOTS = __SHOTS_JSON__;
+    const STORAGE_KEY = META.storageKey;
+    const INITIAL_EXPORT = (function() {
+      try {
+        const raw = document.getElementById("director-blind-study-export").textContent.trim();
+        return raw && raw !== "{}" ? JSON.parse(raw) : null;
+      } catch (e) { return null; }
+    })();
+
+    const PLAY_SVG = '<svg viewBox="0 0 12 12"><path d="M2.5 1.8l8 4.2-8 4.2V1.8z"/></svg>';
+    const STOP_SVG = '<svg viewBox="0 0 12 12"><rect x="2.2" y="2.2" width="7.6" height="7.6" rx="1"/></svg>';
+    const REPLAY_SVG = '<svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M9.8 6a3.8 3.8 0 1 1-1.1-2.7"/><path d="M9.8 1.8v2.2H7.6"/></svg>';
+
+    let currentIdx = 0;
+    let focusIdx = 0;
+    let streamMode = false;
+    let myIdeas = {};
+    let isMuted = false;
+
+    let videoBlobUrl = null;
+    let sharedVideo = null;
+    let playingIdx = -1;
+    let rafId = null;
+    let vfcId = null;
+
+    function getVideoUrl() {
+      if (videoBlobUrl) return videoBlobUrl;
+      const el = document.getElementById("embedded-video-b64");
+      if (!el || !el.textContent.trim()) return null;
+      const bin = atob(el.textContent.trim());
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      videoBlobUrl = URL.createObjectURL(new Blob([bytes], { type: "video/mp4" }));
+      return videoBlobUrl;
+    }
+
+    function ensureVideo() {
+      if (sharedVideo) return sharedVideo;
+      const url = getVideoUrl();
+      if (!url) return null;
+      const v = document.createElement("video");
+      v.src = url;
+      v.preload = "auto";
+      v.playsInline = true;
+      v.setAttribute("playsinline", "");
+      v.setAttribute("webkit-playsinline", "");
+      v.muted = isMuted;
+      v.style.opacity = "0";
+      sharedVideo = v;
+      return v;
+    }
+
+    function stopClip(resetBar) {
+      if (rafId) { cancelAnimationFrame(rafId); rafId = null; }
+      if (vfcId !== null && sharedVideo && sharedVideo.cancelVideoFrameCallback) {
+        try { sharedVideo.cancelVideoFrameCallback(vfcId); } catch (e) {}
+        vfcId = null;
+      }
+      if (sharedVideo) {
+        try { sharedVideo.pause(); } catch (e) {}
+        sharedVideo.style.opacity = "0";
+        if (sharedVideo.parentNode) sharedVideo.parentNode.removeChild(sharedVideo);
+      }
+      if (playingIdx >= 0) {
+        const b = document.getElementById("play-btn-" + playingIdx);
+        const f = document.getElementById("clip-fill-" + playingIdx);
+        if (b) { b.classList.remove("playing"); b.innerHTML = PLAY_SVG + '<span>' + SHOTS[playingIdx].dur + '</span>'; }
+        if (f && resetBar) f.style.width = "0%";
+      }
+      playingIdx = -1;
+    }
+
+    function togglePlayShot(idx) {
+      if (playingIdx === idx) { stopClip(true); return; }
+      stopClip(true);
+      const v = ensureVideo();
+      if (!v) return;
+      const s = SHOTS[idx];
+      const box = document.getElementById("frame-box-" + idx);
+      const btn = document.getElementById("play-btn-" + idx);
+      const fill = document.getElementById("clip-fill-" + idx);
+      if (!box || !btn) return;
+
+      playingIdx = idx;
+      v.muted = isMuted;
+      v.style.opacity = "0";
+      box.appendChild(v);
+      btn.classList.add("playing");
+      btn.innerHTML = STOP_SVG + '<span>停止</span>';
+      if (fill) fill.style.width = "0%";
+
+      const startSec = s.t0 + 0.015;
+      const stopSec = Math.max(startSec + 0.06, s.t1 - 0.075);
+      const span = Math.max(0.08, stopSec - startSec);
+
+      const finishClip = () => {
+        if (playingIdx !== idx) return;
+        try { v.pause(); } catch (e) {}
+        v.style.opacity = "0";
+        if (fill) fill.style.width = "100%";
+        if (rafId) { cancelAnimationFrame(rafId); rafId = null; }
+        if (vfcId !== null && v.cancelVideoFrameCallback) {
+          try { v.cancelVideoFrameCallback(vfcId); } catch (e) {}
+          vfcId = null;
+        }
+        if (v.parentNode) v.parentNode.removeChild(v);
+        btn.classList.remove("playing");
+        btn.innerHTML = REPLAY_SVG + '<span>' + s.dur + '</span>';
+        playingIdx = -1;
+      };
+
+      const startPlayback = () => {
+        if (playingIdx !== idx) return;
+        let revealed = false;
+        const p = v.play();
+        if (p && p.catch) p.catch(() => {});
+        const checkProgress = (ct) => {
+          if (playingIdx !== idx) return true;
+          if (!revealed && ct >= s.t0 - 0.01) { revealed = true; v.style.opacity = "1"; }
+          if (fill) fill.style.width = Math.min(100, Math.max(0, ((ct - startSec) / span) * 100)).toFixed(1) + "%";
+          if (ct >= stopSec || v.ended) { finishClip(); return true; }
+          return false;
+        };
+        if (v.requestVideoFrameCallback) {
+          const onFrame = (now, meta) => {
+            vfcId = null;
+            if (!checkProgress(meta.mediaTime)) vfcId = v.requestVideoFrameCallback(onFrame);
+          };
+          vfcId = v.requestVideoFrameCallback(onFrame);
+        }
+        const tick = () => {
+          if (playingIdx !== idx) return;
+          if (!checkProgress(v.currentTime)) rafId = requestAnimationFrame(tick);
+        };
+        rafId = requestAnimationFrame(tick);
+      };
+
+      const seek = () => {
+        const onSeeked = () => { v.removeEventListener("seeked", onSeeked); startPlayback(); };
+        v.addEventListener("seeked", onSeeked);
+        try { v.currentTime = startSec; } catch (e) { v.removeEventListener("seeked", onSeeked); startPlayback(); }
+      };
+
+      if (v.readyState >= 1) seek();
+      else {
+        const onMeta = () => { v.removeEventListener("loadedmetadata", onMeta); seek(); };
+        v.addEventListener("loadedmetadata", onMeta);
+        v.load();
+      }
+    }
+
+    function toggleMute() {
+      isMuted = !isMuted;
+      if (sharedVideo) sharedVideo.muted = isMuted;
+      const b = document.getElementById("mute-btn");
+      b.textContent = isMuted ? "已静音" : "声音开";
+      b.classList.toggle("active", !isMuted);
+    }
+
+    function toggleTheme() {
+      const root = document.documentElement;
+      const next = root.getAttribute("data-theme") === "cinema" ? "paper" : "cinema";
+      root.setAttribute("data-theme", next);
+      document.getElementById("theme-btn").textContent = next === "cinema" ? "纸面" : "影厅";
+    }
+
+    function toggleMode() {
+      streamMode = !streamMode;
+      document.getElementById("mode-btn").textContent = streamMode ? "单镜放映" : "全片时间线";
+      document.getElementById("mode-btn").classList.toggle("active", streamMode);
+      renderUI(false);
+    }
+
+    function togglePromptDrawer() {
+      const el = document.getElementById("agent-prompt");
+      const btn = document.getElementById("prompt-toggle");
+      const hidden = el.classList.toggle("hidden");
+      btn.textContent = hidden ? "查看指令原文" : "收起指令";
+    }
+
+    function focusShot(idx) {
+      if (idx < 0 || idx > currentIdx) return;
+      focusIdx = idx;
+      if (streamMode) {
+        const el = document.getElementById("stream-" + idx);
+        if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
+      } else {
+        renderUI(false);
+      }
+    }
+
+    (function init() {
+      if (INITIAL_EXPORT && typeof INITIAL_EXPORT.currentIdx === "number") {
+        currentIdx = Math.min(SHOTS.length - 1, Math.max(0, INITIAL_EXPORT.currentIdx));
+        focusIdx = currentIdx;
+        myIdeas = INITIAL_EXPORT.myIdeas || {};
+        return;
+      }
+      try {
+        const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || "null");
+        if (saved && typeof saved.currentIdx === "number") {
+          currentIdx = Math.min(SHOTS.length - 1, Math.max(0, saved.currentIdx));
+          focusIdx = currentIdx;
+          myIdeas = saved.myIdeas || {};
+        }
+      } catch (e) {}
+    })();
+
+    function persist() {
+      try { localStorage.setItem(STORAGE_KEY, JSON.stringify({ currentIdx, myIdeas })); } catch (e) {}
+    }
+
+    function esc(s) {
+      return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+    }
+
+    function frameHtml(i) {
+      const s = SHOTS[i];
+      return '<figure class="frame-box" id="frame-box-' + i + '">' +
+        '<img src="' + s.img + '" alt="镜 ' + s.num + ' ' + esc(s.title) + '"/>' +
+        '<button class="play-btn" id="play-btn-' + i + '" onclick="togglePlayShot(' + i + ')" aria-label="播放第 ' + s.num + ' 镜">' + PLAY_SVG + '<span>' + s.dur + '</span></button>' +
+        '<div class="clip-track"><div class="clip-fill" id="clip-fill-' + i + '"></div></div>' +
+      '</figure>';
+    }
+
+    function renderUI(scrollNew) {
+      stopClip(true);
+      const cur = SHOTS[currentIdx];
+      const active = streamMode ? cur : SHOTS[focusIdx];
+
+      document.getElementById("ruler-chap").textContent = active.chap;
+      document.getElementById("ruler-pos").innerHTML = '<strong>' + active.num + '</strong> / ' + SHOTS.length + ' &nbsp; ' + active.start + ' — ' + active.end;
+
+      let ticks = "";
+      for (let i = 0; i < SHOTS.length; i++) {
+        const unlocked = i <= currentIdx;
+        const isFocus = i === (streamMode ? currentIdx : focusIdx);
+        const hasNote = !!(myIdeas[SHOTS[i].num] && myIdeas[SHOTS[i].num].trim());
+        ticks += '<button class="tick' + (unlocked ? ' unlocked' : '') + (isFocus ? ' current' : '') + '" ' +
+                 (unlocked ? 'onclick="focusShot(' + i + ')" title="镜 ' + SHOTS[i].num + ' · ' + SHOTS[i].start + '"' : 'disabled tabindex="-1"') + '>' +
+                 (hasNote ? '<span class="tick-dot"></span>' : '') +
+                 '<span class="tick-bar"></span></button>';
+      }
+      document.getElementById("ruler-ticks").innerHTML = ticks;
+
+      document.getElementById("view-single").classList.toggle("hidden", streamMode);
+      document.getElementById("view-stream").classList.toggle("hidden", !streamMode);
+
+      if (!streamMode) {
+        const s = SHOTS[focusIdx];
+        const prevAct = focusIdx > 0 ? SHOTS[focusIdx - 1].nextAction : null;
+        const idea = myIdeas[s.num];
+        let html = frameHtml(focusIdx);
+        html += '<div class="caption-bar">';
+        html += '<div class="cap-left"><span class="cap-num">' + s.num + '</span><div class="cap-copy"><h2>' + esc(s.title) + '</h2><p>' + esc(s.note) + '</p>';
+        if (prevAct) html += '<p class="cap-prev">剧本 Action：' + esc(prevAct) + '</p>';
+        html += '</div></div>';
+        html += '<div class="cap-nav"><button class="text-btn" onclick="focusShot(focusIdx-1)" ' + (focusIdx <= 0 ? 'disabled' : '') + '>← 上一镜</button>';
+        html += '<span class="sep">/</span>';
+        html += '<button class="text-btn" onclick="focusShot(focusIdx+1)" ' + (focusIdx >= currentIdx ? 'disabled' : '') + '>下一镜 →</button></div>';
+        html += '</div>';
+        if (idea) html += '<div class="saved-note"><span>我的接法</span>' + esc(idea) + '</div>';
+        document.getElementById("view-single").innerHTML = html;
+      } else {
+        let html = "", lastChap = "";
+        for (let i = 0; i <= currentIdx; i++) {
+          const s = SHOTS[i];
+          const prevAct = i > 0 ? SHOTS[i - 1].nextAction : null;
+          const idea = myIdeas[s.num];
+          if (s.chap !== lastChap) {
+            html += '<div class="chap-mark">' + esc(s.chap) + '</div>';
+            lastChap = s.chap;
+          }
+          html += '<article class="stream-shot" id="stream-' + i + '">';
+          if (prevAct) html += '<div class="stream-prev">剧本 Action（镜 ' + s.num + '）：' + esc(prevAct) + '</div>';
+          if (idea) html += '<div class="saved-note"><span>我的接法</span>' + esc(idea) + '</div>';
+          html += frameHtml(i);
+          html += '<div class="cap-left"><span class="cap-num">' + s.num + '</span><div class="cap-copy"><h2>' + esc(s.title) + '</h2><p>' + esc(s.note) + '</p></div></div>';
+          html += '</article>';
+        }
+        document.getElementById("view-stream").innerHTML = html;
+        if (scrollNew && currentIdx > 0) {
+          const el = document.getElementById("stream-" + currentIdx);
+          if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
+        }
+      }
+
+      const f = document.getElementById("frontier");
+      if (cur.nextAction) {
+        f.classList.remove("hidden");
+        document.getElementById("next-label").textContent = "下一拍 · 镜 " + SHOTS[currentIdx + 1].num;
+        document.getElementById("next-action").textContent = cur.nextAction;
+        document.getElementById("my-idea").value = "";
+      } else {
+        f.classList.add("hidden");
+      }
+
+      const filled = Object.keys(myIdeas).filter(k => (myIdeas[k] || "").trim()).length;
+      document.getElementById("note-stat").textContent = "已记 " + filled + " 镜";
+    }
+
+    function revealNext() {
+      if (currentIdx >= SHOTS.length - 1) return;
+      const val = document.getElementById("my-idea").value.trim();
+      const nextNum = SHOTS[currentIdx + 1].num;
+      if (val) myIdeas[nextNum] = val;
+      currentIdx += 1;
+      focusIdx = currentIdx;
+      persist();
+      renderUI(true);
+    }
+
+    function revealAllConfirm() {
+      if (currentIdx === SHOTS.length - 1) return;
+      if (!confirm("直接展开剩余全部镜头？")) return;
+      currentIdx = SHOTS.length - 1;
+      focusIdx = currentIdx;
+      persist();
+      renderUI(false);
+    }
+
+    function resetTimeline() {
+      if (currentIdx > 0 && !confirm("清空进度和笔记，从镜 01 重来？")) return;
+      currentIdx = 0;
+      focusIdx = 0;
+      myIdeas = {};
+      persist();
+      renderUI(false);
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+
+    function showToast(msg) {
+      const el = document.getElementById("export-toast");
+      el.textContent = msg;
+      el.classList.remove("hidden");
+      clearTimeout(el._t);
+      el._t = setTimeout(() => el.classList.add("hidden"), 3500);
+    }
+
+    function copyReviewPack() {
+      const prompt = document.getElementById("agent-prompt").textContent;
+      const lines = [prompt];
+      let filled = 0;
+      for (let i = 1; i <= currentIdx; i++) {
+        const s = SHOTS[i];
+        const idea = (myIdeas[s.num] || "").trim();
+        if (idea) {
+          if (filled === 0) lines.push("", "=== 我的逐镜盲猜与原片对照 ===");
+          filled++;
+          lines.push("[镜 " + s.num + " " + s.start + " (" + s.dur + ")]");
+          lines.push("剧本 Action：" + SHOTS[i - 1].nextAction);
+          lines.push("我的接法：" + idea);
+          lines.push("原片：" + s.title + " — " + s.note);
+        }
+      }
+      const txt = lines.join("\n");
+      const ok = () => showToast(filled > 0 ? "已复制指令与 " + filled + " 条笔记" : "已复制复盘指令");
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(txt).then(ok).catch(() => fallbackCopy(txt, ok));
+      } else { fallbackCopy(txt, ok); }
+    }
+
+    function fallbackCopy(txt, cb) {
+      const ta = document.createElement("textarea");
+      ta.value = txt; document.body.appendChild(ta); ta.select();
+      document.execCommand("copy"); document.body.removeChild(ta);
+      cb();
+    }
+
+    function downloadAgentHtml() {
+      const prompt = document.getElementById("agent-prompt").textContent;
+      const records = SHOTS.slice(0, currentIdx + 1).map((s, idx) => ({
+        num: s.num, time: s.start + "-" + s.end, dur: s.dur, chap: s.chap,
+        action: idx > 0 ? SHOTS[idx - 1].nextAction : null,
+        myIdea: (myIdeas[s.num] || "").trim(),
+        original: s.title + "：" + s.note
+      }));
+      const exportJson = {
+        film: META.exportTitle,
+        sourceUrl: META.sourceUrl || "",
+        reviewPrompt: prompt,
+        currentIdx: currentIdx,
+        myIdeas: myIdeas,
+        shots: records
+      };
+      const rows = records.map(r =>
+        "<tr><td>" + r.num + "</td><td>" + r.time + " (" + r.dur + ")</td><td>" + esc(r.action || "开局首镜") +
+        "</td><td><strong>" + esc(r.myIdea || "—") + "</strong></td><td>" + esc(r.original) + "</td></tr>"
+      ).join("");
+      const lightHtml = [
+        '<!DOCTYPE html><html lang="zh-CN"><head><meta charset="UTF-8"><title>拉片笔记 · 给 Agent 复盘</title>',
+        '<style>body{font-family:-apple-system,sans-serif;max-width:920px;margin:28px auto;padding:0 18px;line-height:1.65;color:#18181b}pre{background:#f4f4f5;padding:14px;border-radius:6px;white-space:pre-wrap}table{width:100%;border-collapse:collapse;font-size:13px;margin-top:16px}th,td{border:1px solid #e4e4e7;padding:8px;text-align:left;vertical-align:top}th{background:#f4f4f5}</style></head><body>',
+        "<h1>" + esc(META.exportTitle) + " · 盲猜笔记</h1>",
+        "<pre>" + esc(prompt) + "</pre>",
+        "<table><thead><tr><th>镜号</th><th>时间</th><th>剧本 Action</th><th>我的接法</th><th>原片</th></tr></thead><tbody>" + rows + "</tbody></table>",
+        '<script type="application/json" id="director-blind-study-export">' + JSON.stringify(exportJson, null, 2).replace(/<\//g, "<\\/") + "<\/script>",
+        "</body></html>"
+      ].join("\n");
+      const blob = new Blob([lightHtml], { type: "text/html;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = META.exportFilename;
+      document.body.appendChild(a); a.click(); document.body.removeChild(a);
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      showToast("已下载轻量 HTML，直接拖给任意 Agent 复盘");
+    }
+
+    document.getElementById("my-idea").addEventListener("keydown", e => { if (e.key === "Enter") revealNext(); });
+    document.addEventListener("keydown", e => {
+      if (document.activeElement && document.activeElement.tagName === "INPUT") return;
+      if (streamMode) return;
+      if (e.code === "Space") { e.preventDefault(); togglePlayShot(focusIdx); }
+      else if (e.key === "ArrowLeft" && focusIdx > 0) focusShot(focusIdx - 1);
+      else if (e.key === "ArrowRight" && focusIdx < currentIdx) focusShot(focusIdx + 1);
+    });
+
+    renderUI(false);
+  </script>
+</body>
+</html>
