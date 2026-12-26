@@ -610,16 +610,15 @@ def cmd_audit(args):
 def build_default_prompt(film_title, shot_count, director_hint=""):
     who = f"原片导演{director_hint}" if director_hint else "原片导演"
     return (
-        f"你现在是我的实战派电影导演教练。请结合我在这份《{film_title}》{shot_count} 镜盲猜记录里写的接镜思路与原片对照"
-        "（见下方记录或 HTML 内的 JSON），对照真实电影画面，严禁只回泛泛纯文字——必须用 frank-blind-study 的 debrief 模式生成一份「带满血原片画面 + 可单镜点播的视觉复盘报告 HTML」，从以下 8 个导演实战维度做显微级硬核复盘：\n"
-        "1. 景别与切换节奏：松紧起伏是否合理，该长镜死压时有没有乱切，该微切爆裂时有没有拖沓；\n"
-        "2. 构图与空间关系：前景/中景/后景三层纵深、大留白压迫、门框/镜子借景与轴线站位；\n"
-        "3. 机位角度与权力视点：仰俯高低位阶、主客观偷换、构图破格时机，抓出我的廉价手癖（如滥用荷兰角或站桩平视）；\n"
-        "4. 运镜与动势剪辑：推拉摇移与移焦是否带叙事动机，动势顺切与动作接力是否丝滑；\n"
-        "5. 光影与色调层次：主光方向、面部明暗光比、实景窗光/逆光与冷暖氛围切分（检查我是不是漏写光影导致大平光）；\n"
-        "6. 人物表演与微动作：眼神先动（Eye Life）、呼吸停顿、第三者无声反应与潜台词层次；\n"
-        "7. 剪辑节奏与声画结构：悬念信息差、假泄压弹簧、声音先入与配乐骤停急刹；\n"
-        f"8. AI 导演指令转化精度：对比我和{who}的核心差距，对最关键的 12–16 个分水岭镜头给出「顺着我的直觉升级后、可直接喂给 Seedance 等视频模型的精准中文导演指令示范」，并开出下期 2–3 条刻意练习禁令与处方。"
+        f"你现在是我的实战派电影导演教练。请结合我在这份《{film_title}》{shot_count} 镜盲猜记录里写的原文接法（见下方记录或 HTML 内的 JSON），"
+        "用 frank-blind-study 的 debrief 模式生成一份「带满血原片画面 + 可单镜点播的导演视觉复盘报告 HTML」。\n"
+        "严格要求（对标 references/debrief_example.md 标准范本）：\n"
+        "1. 必须原生看原片视频+听原声：写任何分水岭镜头前，先亲眼核实来光方向、明暗反差、运镜微晃、精确秒数、配乐/静默与表演停顿，绝不凭印象瞎猜；\n"
+        "2. 全篇说大白话、零影评腔：像懂行的导演坐在旁边指着屏幕陪看讲戏，只聚焦讨论当前这一镜，不扯空泛的“为后文铺垫/伏笔”；\n"
+        "3. 同屏保留我的原文原话 + 先评我科不科学：每镜左边保留我当时的原话，右边直说「对的地方」「不科学处」和 1 句大白话「顺着你思路怎么救」（不要长篇 AI 复制指令）；\n"
+        "4. 固定 5 大块深拆当前镜头（每块写 2 句话：1 句真实画面/声音事实 + 1 句为什么这么拍的导演思考）："
+        "① 景别、机位与构图 ② 光影与色调 ③ 运镜、时长与切点 ④ 声音与音乐 ⑤ 人物表演；\n"
+        f"5. 顶部给出 5 大视听维度评分、全片时长节拍图、我相对{who}的真实强项与高频手癖，底部开出 2–3 条下期专项刻意练习处方。"
     )
 
 
@@ -802,11 +801,14 @@ def cmd_debrief(args):
             "myIdeaClean": item.get("myIdeaClean", ""),
             "myIdeaRaw": item.get("myIdeaRaw", ""),
             "origNote": item.get("origNote", ""),
+            "evalGood": item.get("evalGood", ""),
+            "evalBad": item.get("evalBad", ""),
+            "evalFix": item.get("evalFix", ""),
             "category": item.get("category", "std"),
             "isKey": bool(item.get("isKey", False)),
+            "blocks": item.get("blocks", []),
             "dimensions": item.get("dimensions", []),
             "quickNote": item.get("quickNote", ""),
-            "aiPromptDemo": item.get("aiPromptDemo", ""),
             "img": f"data:image/jpeg;base64,{b64}",
         })
 

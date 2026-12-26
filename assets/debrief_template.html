@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>__PAGE_TITLE__</title>
   <style>
-    /* Velvet Cinema Art Monograph — Director Visual Debrief Report (v2.0) */
+    /* Velvet Cinema Art Monograph — Director Visual Debrief Report (v2.1 Clean 5-Block Edition) */
     :root {
       --bg: #11100f;
       --bg-elev: #181614;
@@ -72,7 +72,7 @@
 
     .page {
       position: relative; z-index: 1;
-      max-width: 1020px;
+      max-width: 1000px;
       margin: 0 auto;
       padding: 28px 20px 84px;
     }
@@ -109,17 +109,17 @@
     .text-btn.active { color: var(--gold); font-weight: 500; }
     .sep { color: var(--rule-strong); user-select: none; }
 
-    /* Executive Summary & 8-Dimension Cinema Matrix */
-    .summary-section { margin-top: 26px; display: flex; flex-direction: column; gap: 20px; }
+    /* Executive Summary */
+    .summary-section { margin-top: 26px; display: flex; flex-direction: column; gap: 18px; }
     .verdict-lead {
-      margin: 0; padding: 18px 22px;
+      margin: 0; padding: 16px 20px;
       background: var(--bg-elev); border-left: 2px solid var(--gold);
-      font-family: var(--serif); font-size: 16.5px; line-height: 1.7; color: var(--ink);
+      font-family: var(--serif); font-size: 16px; line-height: 1.7; color: var(--ink);
     }
 
-    /* Film Pacing Rhythm Bar Chart (click any bar to jump to that shot) */
+    /* Pacing Rhythm Chart */
     .rhythm-box {
-      padding: 14px 16px 12px; background: var(--bg-elev); border: 1px solid var(--rule); border-radius: 2px;
+      padding: 13px 16px 11px; background: var(--bg-elev); border: 1px solid var(--rule); border-radius: 2px;
       display: flex; flex-direction: column; gap: 8px;
     }
     .rhythm-head {
@@ -127,30 +127,32 @@
       font-size: 12px; color: var(--ink-3);
     }
     .rhythm-head strong { color: var(--ink-2); font-weight: 600; }
-    .rhythm-bars {
-      display: flex; align-items: flex-end; gap: 2px; height: 48px; width: 100%;
-    }
+    .rhythm-bars { display: flex; align-items: flex-end; gap: 2px; height: 46px; width: 100%; }
     .r-bar {
       flex: 1 1 0; min-width: 2px; border: none; padding: 0; cursor: pointer;
       background: var(--rule-strong); border-radius: 1px 1px 0 0;
-      transition: background-color 140ms ease, opacity 140ms ease;
+      transition: opacity 140ms ease;
     }
     .r-bar.cat-master { background: var(--gold); }
     .r-bar.cat-habit { background: var(--crimson); }
     .r-bar.cat-win { background: var(--ok); }
-    .r-bar:hover { opacity: 0.75; }
+    .r-bar:hover { opacity: 0.7; }
 
+    /* 5-Dimension Director Score Bar (clean single 5-up row on desktop) */
     .dim-grid {
-      display: grid; grid-template-columns: repeat(auto-fit, minmax(225px, 1fr)); gap: 12px;
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(165px, 1fr)); gap: 10px;
+    }
+    @media (min-width: 820px) {
+      .dim-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); }
     }
     .dim-card {
-      padding: 14px 15px; background: var(--bg-elev); border: 1px solid var(--rule); border-radius: 2px;
-      display: flex; flex-direction: column; gap: 7px; min-width: 0;
+      padding: 13px 14px; background: var(--bg-elev); border: 1px solid var(--rule); border-radius: 2px;
+      display: flex; flex-direction: column; gap: 6px; min-width: 0;
     }
-    .dim-top { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
-    .dim-name { font-size: 12.5px; font-weight: 600; color: var(--ink); line-height: 1.35; min-width: 0; }
+    .dim-top { display: flex; justify-content: space-between; align-items: baseline; gap: 6px; }
+    .dim-name { font-size: 12.5px; font-weight: 600; color: var(--ink); line-height: 1.3; min-width: 0; }
     .dim-score {
-      font-family: var(--mono); font-size: 12.5px; font-weight: 600; color: var(--gold);
+      font-family: var(--mono); font-size: 12px; font-weight: 600; color: var(--gold);
       white-space: nowrap; flex-shrink: 0;
     }
     .dim-score.low { color: var(--crimson); }
@@ -160,39 +162,35 @@
     .dim-fill.low { background: var(--crimson); }
     .dim-fill.high { background: var(--ok); }
     .dim-desc {
-      margin: 0; font-size: 12.5px; color: var(--ink-2); line-height: 1.55;
+      margin: 0; font-size: 12px; color: var(--ink-2); line-height: 1.55;
       overflow-wrap: anywhere; word-break: break-word;
     }
 
-    .dual-box {
-      display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px;
-    }
+    .dual-box { display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 14px; }
     .panel {
-      padding: 18px 20px; background: var(--bg-elev); border: 1px solid var(--rule); border-radius: 2px;
-      display: flex; flex-direction: column; gap: 12px;
+      padding: 16px 18px; background: var(--bg-elev); border: 1px solid var(--rule); border-radius: 2px;
+      display: flex; flex-direction: column; gap: 10px;
     }
     .panel.ok { border-top: 2px solid var(--ok); }
     .panel.warn { border-top: 2px solid var(--crimson); }
-    .panel h2 {
-      margin: 0; font-family: var(--serif); font-size: 16px; font-weight: 500; letter-spacing: 0.03em;
-    }
+    .panel h2 { margin: 0; font-family: var(--serif); font-size: 15.5px; font-weight: 500; }
     .panel.ok h2 { color: var(--ok); }
     .panel.warn h2 { color: var(--crimson); }
-    .diag-list { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 10px; }
-    .diag-item { font-size: 13.5px; color: var(--ink-2); line-height: 1.62; overflow-wrap: anywhere; }
+    .diag-list { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 9px; }
+    .diag-item { font-size: 13px; color: var(--ink-2); line-height: 1.6; overflow-wrap: anywhere; }
     .diag-item strong { color: var(--ink); font-weight: 600; }
     .shot-pill {
       display: inline-block; margin: 4px 5px 0 0; padding: 1px 7px;
-      font-family: var(--mono); font-size: 11.5px; color: var(--gold);
+      font-family: var(--mono); font-size: 11px; color: var(--gold);
       background: var(--gold-soft); border: 1px solid transparent; border-radius: 2px;
-      cursor: pointer; text-decoration: none; transition: border-color 140ms ease;
+      cursor: pointer; transition: border-color 140ms ease;
     }
     .shot-pill:hover { border-color: var(--gold); }
 
     /* Sticky Filter Bar */
     .filter-bar {
       position: sticky; top: 0; z-index: 20;
-      margin: 34px 0 22px; padding: 12px 0;
+      margin: 32px 0 22px; padding: 11px 0;
       background: color-mix(in srgb, var(--bg) 92%, transparent);
       backdrop-filter: blur(10px);
       border-top: 1px solid var(--rule-strong); border-bottom: 1px solid var(--rule);
@@ -200,7 +198,7 @@
     }
     .filters { display: flex; flex-wrap: wrap; gap: 8px; }
     .f-btn {
-      padding: 6px 13px; border-radius: 2px; border: 1px solid var(--rule-strong);
+      padding: 5px 12px; border-radius: 2px; border: 1px solid var(--rule-strong);
       background: transparent; color: var(--ink-2); font: inherit; font-size: 12.5px; cursor: pointer;
       transition: all 150ms ease;
     }
@@ -209,28 +207,24 @@
     .filter-stat { font-family: var(--mono); font-size: 12px; color: var(--ink-3); }
 
     /* Shot Review Cards */
-    .cards { display: flex; flex-direction: column; gap: 42px; }
+    .cards { display: flex; flex-direction: column; gap: 44px; }
     .shot-card {
-      display: flex; flex-direction: column; gap: 16px;
+      display: flex; flex-direction: column; gap: 14px;
       padding-bottom: 36px; border-bottom: 1px solid var(--rule);
       scroll-margin-top: 72px;
     }
-    .sc-head {
-      display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 10px;
-    }
+    .sc-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 10px; }
     .sc-head-left { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
     .sc-num { font-family: var(--serif); font-size: 28px; color: var(--gold); line-height: 1; font-variant-numeric: tabular-nums; }
-    .sc-title { margin: 0; font-family: var(--serif); font-size: 18.5px; font-weight: 500; }
+    .sc-title { margin: 0; font-family: var(--serif); font-size: 18px; font-weight: 500; }
     .sc-meta { font-family: var(--mono); font-size: 12px; color: var(--ink-3); }
-    .tag {
-      padding: 2px 9px; border-radius: 2px; font-size: 11.5px; font-weight: 600; letter-spacing: 0.03em;
-    }
+    .tag { padding: 2px 8px; border-radius: 2px; font-size: 11.5px; font-weight: 600; }
     .tag-master { background: var(--gold-soft); color: var(--gold); }
     .tag-habit { background: var(--crimson-soft); color: var(--crimson); }
     .tag-win { background: var(--ok-soft); color: var(--ok); }
     .tag-std { background: var(--rule); color: var(--ink-2); }
 
-    /* Calibrated Zero-Crop Frame Player */
+    /* Zero-Crop Calibrated Video Frame */
     .frame-box {
       position: relative; width: 100%; aspect-ratio: var(--frame-ar);
       background: #050506; overflow: hidden; margin: 0; border-radius: 2px;
@@ -255,70 +249,65 @@
     .clip-track { position: absolute; left: 0; right: 0; bottom: 0; height: 2.5px; z-index: 6; background: rgba(255,255,255,0.14); }
     .clip-fill { height: 100%; width: 0%; background: var(--gold); }
 
-    .beat-line {
-      font-size: 13px; color: var(--ink-3); padding: 8px 12px;
-      background: var(--bg-elev); border-radius: 2px;
-    }
+    .beat-line { font-size: 12.5px; color: var(--ink-3); padding: 7px 12px; background: var(--bg-elev); border-radius: 2px; }
     .beat-line strong { color: var(--ink-2); font-weight: 500; margin-right: 6px; }
 
-    .compare-grid {
-      display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 12px;
+    /* Same-Screen Comparison: Left = Your Exact Original Words, Right = Critique + 1-Line Fix */
+    .review-pair {
+      display: grid; grid-template-columns: 1fr; gap: 12px;
     }
-    .cmp-box {
+    @media (min-width: 720px) {
+      .review-pair { grid-template-columns: 0.92fr 1.28fr; }
+    }
+    .rp-box {
       padding: 14px 16px; background: var(--bg-card); border: 1px solid var(--rule); border-radius: 2px;
+      display: flex; flex-direction: column; gap: 7px;
     }
-    .cmp-label {
-      font-family: var(--mono); font-size: 11px; letter-spacing: 0.06em; color: var(--ink-3);
-      margin-bottom: 6px; display: block;
+    .rp-box.mine { border-left: 2px solid var(--ink-3); }
+    .rp-box.crit { border-left: 2px solid var(--gold); }
+    .rp-label {
+      font-family: var(--mono); font-size: 11px; letter-spacing: 0.06em; color: var(--ink-3); font-weight: 600;
     }
-    .cmp-box.mine { border-left: 2px solid var(--ink-3); }
-    .cmp-box.orig { border-left: 2px solid var(--gold); }
-    .cmp-text { margin: 0; font-size: 13.5px; color: var(--ink); line-height: 1.65; }
-    .cmp-raw { margin: 6px 0 0; font-size: 11.5px; color: var(--ink-3); }
+    .rp-text { margin: 0; font-size: 13.5px; color: var(--ink); line-height: 1.65; }
+    .rp-raw { margin: 2px 0 0; font-size: 11.5px; color: var(--ink-3); line-height: 1.5; }
+    .crit-line { margin: 0; font-size: 13px; color: var(--ink-2); line-height: 1.62; }
+    .crit-line .c-good { color: var(--ok); font-weight: 600; margin-right: 5px; }
+    .crit-line .c-bad { color: var(--crimson); font-weight: 600; margin-right: 5px; }
+    .crit-fix {
+      margin: 4px 0 0; padding: 8px 11px; background: var(--gold-soft); border-radius: 2px;
+      font-size: 13px; color: var(--ink); line-height: 1.6;
+    }
+    .crit-fix b { color: var(--gold); font-weight: 600; margin-right: 5px; }
 
-    /* Fine-grained Multi-Dimension Breakdown (clean 2-col grid; odd last item spans full row) */
-    .micro-grid { display: grid; grid-template-columns: 1fr; gap: 10px; }
+    /* Fixed 5-Block Deep Dissection: Row 1 Full Width (#1 Framing/Angle/Comp) + Row 2-3 2x2 Grid (#2-#5) */
+    .five-grid { display: grid; grid-template-columns: 1fr; gap: 10px; }
     @media (min-width: 700px) {
-      .micro-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-      .micro-grid .micro-item:last-child:nth-child(odd) { grid-column: 1 / -1; }
+      .five-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .five-grid .five-item.wide { grid-column: 1 / -1; }
     }
-    .micro-item {
-      padding: 11px 14px; background: var(--bg-elev); border: 1px solid var(--rule); border-radius: 2px;
-      font-size: 13px; color: var(--ink-2); line-height: 1.6; overflow-wrap: anywhere;
+    .five-item {
+      padding: 13px 15px; background: var(--bg-elev); border: 1px solid var(--rule); border-radius: 2px;
+      font-size: 13px; color: var(--ink-2); line-height: 1.68; overflow-wrap: anywhere;
     }
-    .micro-item b { color: var(--gold); font-weight: 600; margin-right: 6px; }
-
-    .prompt-upgrade {
-      padding: 13px 16px; background: var(--gold-soft); border-left: 2px solid var(--gold); border-radius: 2px;
-      font-size: 13.5px; color: var(--ink); line-height: 1.65;
+    .five-item .fi-head {
+      display: block; font-size: 12.5px; font-weight: 600; color: var(--gold); margin-bottom: 5px;
+      letter-spacing: 0.02em;
     }
-    .pu-head {
-      display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 5px;
-    }
-    .pu-label {
-      font-family: var(--mono); font-size: 11px; color: var(--gold);
-      letter-spacing: 0.06em; font-weight: 600;
-    }
-    .copy-mini {
-      padding: 2px 9px; border-radius: 2px; border: 1px solid var(--gold);
-      background: transparent; color: var(--gold); font: inherit; font-size: 11.5px; cursor: pointer;
-      transition: all 140ms ease;
-    }
-    .copy-mini:hover { background: var(--gold); color: #11100f; }
+    .five-item strong { color: var(--ink); font-weight: 600; }
 
     /* Prescription Footer */
     .rx-section {
-      margin-top: 46px; padding: 24px 26px;
+      margin-top: 44px; padding: 22px 24px;
       background: var(--bg-elev); border: 1px solid var(--rule-strong); border-top: 2px solid var(--gold);
       border-radius: 2px;
     }
-    .rx-section h2 { margin: 0 0 14px; font-family: var(--serif); font-size: 20px; font-weight: 500; color: var(--gold); }
-    .rx-list { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 12px; }
-    .rx-list li { font-size: 14px; color: var(--ink-2); line-height: 1.68; }
+    .rx-section h2 { margin: 0 0 12px; font-family: var(--serif); font-size: 19px; font-weight: 500; color: var(--gold); }
+    .rx-list { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 10px; }
+    .rx-list li { font-size: 13.5px; color: var(--ink-2); line-height: 1.68; }
     .rx-list li strong { color: var(--ink); }
 
     .credit-line {
-      margin-top: 40px; padding-top: 16px; border-top: 1px solid var(--rule);
+      margin-top: 38px; padding-top: 16px; border-top: 1px solid var(--rule);
       display: flex; flex-wrap: wrap; justify-content: space-between; gap: 10px;
       font-size: 12.5px; color: var(--ink-3);
     }
@@ -330,7 +319,6 @@
       padding: 7px 12px; border-radius: 999px;
       border: 1px solid var(--rule-strong); background: color-mix(in srgb, var(--bg-elev) 88%, transparent);
       backdrop-filter: blur(8px); color: var(--ink-2); font-size: 12px; cursor: pointer;
-      transition: border-color 140ms ease, color 140ms ease;
     }
     .back-top:hover { border-color: var(--gold); color: var(--gold); }
     .hidden { display: none !important; }
@@ -341,7 +329,7 @@
     <header class="masthead">
       <div class="mast-left">
         <div class="mast-kicker">
-          <span>Director Visual Debrief · 导演视觉复盘报告</span>
+          <span>Director Visual Debrief · 导演视觉复盘</span>
           <span id="avg-badge" class="avg-badge"></span>
         </div>
         <h1>__HEADING_TITLE__</h1>
@@ -358,7 +346,7 @@
       <p id="verdict-lead" class="verdict-lead"></p>
       <div class="rhythm-box">
         <div class="rhythm-head">
-          <strong>原片全片时长节拍图（点击任意一根直跳该镜）</strong>
+          <strong>原片全片时长节拍图（点任意一根直跳该镜）</strong>
           <span>金=大师破局 / 红=手癖警报 / 绿=我的高光 / 灰=常规对位</span>
         </div>
         <div id="rhythm-bars" class="rhythm-bars"></div>
@@ -422,7 +410,7 @@
       return String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
     }
     function escRich(s) {
-      return esc(s).replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>");
+      return esc(s).replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>").replace(/`([^`]+)`/g, "$1");
     }
     function normNum(n) {
       const s = String(n == null ? "" : n).trim();
@@ -540,26 +528,6 @@
       else { const onMeta = () => { v.removeEventListener("loadedmetadata", onMeta); seek(); }; v.addEventListener("loadedmetadata", onMeta); v.load(); }
     }
 
-    function copyPrompt(num, btn) {
-      const s = REPORT.shots.find(x => x.num === normNum(num));
-      if (!s || !s.aiPromptDemo) return;
-      const done = () => {
-        const old = btn.textContent;
-        btn.textContent = "已复制";
-        setTimeout(() => { btn.textContent = old; }, 1600);
-      };
-      if (navigator.clipboard && navigator.clipboard.writeText) {
-        navigator.clipboard.writeText(s.aiPromptDemo).then(done).catch(() => fallbackCopy(s.aiPromptDemo, done));
-      } else { fallbackCopy(s.aiPromptDemo, done); }
-    }
-
-    function fallbackCopy(txt, cb) {
-      const ta = document.createElement("textarea");
-      ta.value = txt; document.body.appendChild(ta); ta.select();
-      document.execCommand("copy"); document.body.removeChild(ta);
-      cb();
-    }
-
     function toggleMute() {
       isMuted = !isMuted;
       if (sharedVideo) sharedVideo.muted = isMuted;
@@ -589,10 +557,9 @@
     function renderSummary() {
       const scores = REPORT.dimensions.map(d => Number(d.score) || 0);
       const avg = scores.length ? (scores.reduce((a, b) => a + b, 0) / scores.length) : 0;
-      document.getElementById("avg-badge").textContent = "8 维均分 " + avg.toFixed(1) + " / 10";
+      document.getElementById("avg-badge").textContent = REPORT.dimensions.length + " 维均分 " + avg.toFixed(1) + " / 10";
       document.getElementById("verdict-lead").innerHTML = escRich(REPORT.executiveVerdict);
 
-      // Pacing rhythm bar chart
       const durs = REPORT.shots.map(s => Math.max(0.2, s.t1 - s.t0));
       const maxD = Math.max.apply(null, durs.concat([1]));
       document.getElementById("rhythm-bars").innerHTML = REPORT.shots.map((s, idx) => {
@@ -604,7 +571,7 @@
       document.getElementById("dim-grid").innerHTML = REPORT.dimensions.map(d => {
         const cls = d.score >= 7.5 ? "high" : (d.score <= 5.5 ? "low" : "");
         return '<div class="dim-card">' +
-          '<div class="dim-top"><span class="dim-name">' + esc(d.name) + '</span><span class="dim-score ' + cls + '">' + Number(d.score).toFixed(1) + ' / 10</span></div>' +
+          '<div class="dim-top"><span class="dim-name">' + esc(d.name) + '</span><span class="dim-score ' + cls + '">' + Number(d.score).toFixed(1) + '</span></div>' +
           '<div class="dim-bar"><div class="dim-fill ' + cls + '" style="width:' + Math.min(100, d.score * 10) + '%"></div></div>' +
           '<p class="dim-desc">' + escRich(d.verdict) + '</p></div>';
       }).join("");
@@ -624,7 +591,6 @@
         '<li><strong>' + esc(rx.title) + '：</strong>' + escRich(rx.rule) + '</li>'
       ).join("");
 
-      // Populate live shot counts on filter tabs
       const counts = {
         key: REPORT.shots.filter(s => s.isKey).length,
         habit: REPORT.shots.filter(s => s.category === "habit").length,
@@ -664,14 +630,30 @@
 
       document.getElementById("cards").innerHTML = list.map(s => {
         const [tLabel, tCls] = tagMeta(s.category);
-        const microHtml = (s.dimensions && s.dimensions.length)
-          ? '<div class="micro-grid">' + s.dimensions.map(m => '<div class="micro-item"><b>' + esc(m.label) + '</b>' + escRich(m.text) + '</div>').join("") + '</div>'
-          : (s.quickNote ? '<div class="micro-item"><b>导演点评</b>' + escRich(s.quickNote) + '</div>' : '');
-        const upgradeHtml = s.aiPromptDemo
-          ? '<div class="prompt-upgrade"><div class="pu-head"><span class="pu-label">顺着你的直觉 · 精准 AI 导演指令示范</span><button class="copy-mini" onclick="copyPrompt(\'' + esc(s.num) + '\', this)">复制指令</button></div>' + escRich(s.aiPromptDemo) + '</div>'
-          : '';
+        const blocks = (s.blocks && s.blocks.length) ? s.blocks : (s.dimensions || []);
+        const hasEval = !!(s.evalGood || s.evalBad || s.evalFix);
+
+        let critHtml = "";
+        if (hasEval) {
+          critHtml += '<div class="rp-box crit"><span class="rp-label">先评你的设计</span>';
+          if (s.evalGood) critHtml += '<p class="crit-line"><span class="c-good">对的地方</span>' + escRich(s.evalGood) + '</p>';
+          if (s.evalBad) critHtml += '<p class="crit-line"><span class="c-bad">不科学处</span>' + escRich(s.evalBad) + '</p>';
+          if (s.evalFix) critHtml += '<p class="crit-fix"><b>顺着你思路怎么救</b>' + escRich(s.evalFix) + '</p>';
+          critHtml += '</div>';
+        } else {
+          critHtml += '<div class="rp-box crit"><span class="rp-label">对照原片直评</span><p class="rp-text">' + escRich(s.quickNote || s.origNote) + '</p></div>';
+        }
+
         const rawHint = (s.myIdeaRaw && s.myIdeaRaw !== s.myIdeaClean)
-          ? '<p class="cmp-raw">原始口述：' + esc(s.myIdeaRaw) + '</p>' : '';
+          ? '<p class="rp-raw">原始语音：' + esc(s.myIdeaRaw) + '</p>' : '';
+
+        let blocksHtml = "";
+        if (blocks.length) {
+          blocksHtml = '<div class="five-grid">' + blocks.map((b, i) => {
+            const wideCls = (blocks.length === 5 && i === 0) ? " wide" : "";
+            return '<div class="five-item' + wideCls + '"><span class="fi-head">' + esc(b.label) + '</span>' + escRich(b.text) + '</div>';
+          }).join("") + '</div>';
+        }
 
         return '<article class="shot-card" id="shot-' + esc(s.num) + '">' +
           '<div class="sc-head">' +
@@ -688,12 +670,11 @@
             '<div class="clip-track"><div class="clip-fill" id="clip-fill-' + esc(s.num) + '"></div></div>' +
           '</figure>' +
           (s.action ? '<div class="beat-line"><strong>剧本 Action</strong>' + esc(s.action) + '</div>' : '') +
-          '<div class="compare-grid">' +
-            '<div class="cmp-box mine"><span class="cmp-label">你的盲猜接法</span><p class="cmp-text">' + esc(s.myIdeaClean || "（开局首镜 / 未填）") + '</p>' + rawHint + '</div>' +
-            '<div class="cmp-box orig"><span class="cmp-label">原片实拍与调度意图</span><p class="cmp-text">' + escRich(s.origNote) + '</p></div>' +
+          '<div class="review-pair">' +
+            '<div class="rp-box mine"><span class="rp-label">你当时的原话</span><p class="rp-text">' + esc(s.myIdeaClean || "（开局首镜 / 未填）") + '</p>' + rawHint + '</div>' +
+            critHtml +
           '</div>' +
-          microHtml +
-          upgradeHtml +
+          blocksHtml +
         '</article>';
       }).join("");
     }
