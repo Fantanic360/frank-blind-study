@@ -4,7 +4,7 @@ description: >-
   把任意电影拉片或影视片段（抖音/B站/YouTube 链接或本地 MP4）做成 100% 离线、可分享的「逐镜盲猜拉片 HTML」（MUBI 暗调影厅视觉、原片 100% 完整构图零裁切、零剧透纯剧本下一拍、零闪帧单镜点播、一键复制或导出轻量笔记给 Agent 复盘）。当用户发来视频链接/本地视频并要求“做成学习模式 / 逐镜盲猜 HTML / 按模板拆电影镜头 / 拉片手账”时触发。
 ---
 
-# Frank 电影逐镜盲猜拉片 HTML 生成器（v2.1 · 满血原画 + 5 块实战陪看复盘闭环）
+# Frank 电影逐镜盲猜拉片 HTML 生成器（v2.2 · 满血原画 + 硬解极速 + 5 块实战复盘）
 
 把任何电影片段或拉片解说视频，编译成单文件离线 HTML 盲猜学习册：看当前镜完整原画幅首帧（点右上角零闪帧只播本镜）→ 按「纯剧本下一拍」先在脑海构建画面 → 亮出原片镜头语言与导演心法 → 一键导出给任意 Agent 复盘。
 
@@ -43,7 +43,11 @@ description: >-
 - **验收条件**：拿到经肉眼核对的纯黑边 `--crop`、`<work_dir>/candidates.json` 与拼图。
 
 ### Step 3 · 3 路并行原生视频盲审（零漏切、零误切）
-- **2K/4K 或 HEVC（H.265）原片前置代理**：先用 `ffmpeg` 转一份轻量 720p H.264 审片副本（保留原字幕方便核对解说，约 10–15 秒）给 3 路子智能体 `read_file` 看片；后续 Step 4 `prep` 仍直接用原始高清源片抽图转码。
+- **2K/4K 或 HEVC（H.265）原片前置代理（Mac 硬件加速约 5 秒）**：
+  ```bash
+  ffmpeg -y -hwaccel videotoolbox -i "<src.mp4>" -vf "scale=1280:-2" -c:v h264_videotoolbox -b:v 2500k -c:a aac -b:a 96k "<work_dir>/review_720p.mp4"
+  ```
+  用这份轻量 720p H.264 给 3 路子智能体 `read_file` 看片；后续 Step 4 `prep` 仍直接用原始高清源片抽图转码。
 - 将视频均分 3 段（边界各重叠 2 秒），**同时派发 3 个独立 `self` 子智能体**用 `read_file` 原生视频模式（`ContentLayers: ["frames", "audio"]`，常规 `FPS: 3–4`，快切高潮区 `FPS: 10–12`）核验：
   1. 补齐漏切（尤其是 `0.2–0.5s` 闪切、同场景微切）；
   2. 剔除伪切（快摇、擦镜、闪光、烟雾）；
@@ -59,7 +63,7 @@ python3 ~/.agents/skills/frank-blind-study/scripts/blind_study.py prep \
   --video "<src.mp4>" --cuts-json "<work_dir>/verified_cuts.json" \
   --out-dir "<work_dir>/media" --crop "W:H:X:Y"
 ```
-- **满血默认画质（绝不强行放大虚糊）**：默认首帧最高 **`1920px`**（`q:v 2`）、点播视频最高 **`1600px`**（`high -bf 0` / `crf 24` / `aac 96k`）；遇到 720p 源片自动按原片 `1280px` 无缩水直出，首帧与播放画面像素级咬合、清晰度零落差。仅在超长片（`> 8 min`）需要控体积分享时才手动加 `--video-width 1080 --still-width 1440 --crf 26`。
+- **满血默认画质（绝不强行放大虚糊）**：默认首帧最高 **`1920px`**（`q:v 2`）、点播视频最高 **`1600px`**（`high -bf 0` / `crf 24` / `aac 96k`）；遇到 720p 源片自动按原片 `1280px` 无缩水直出，首帧与播放画面像素级咬合、清晰度零落差。若遇 **满幅 16:9 高动态大片 / 镜数 > 100 / 片长 > 6 min** 且需要控制在微信 100 MB 内分享，可改传 `--crf 25 --still-width 1440` 或 `--video-width 1280 --crf 25`。
 - **快切片提示**：经 12 FPS 精核过切点的快切密集片，可直接传 `--snap-window 2` 防大动作镜吸偏。
 - **强制全量首帧排雷**：用 `read_file` 肉眼扫一眼 `<work_dir>/media/stills_verify_sheet.jpg`，确认每一镜首帧零黑帧、零错帧、零误切画面！
 - **验收条件**：`prep_manifest.json` 齐全，且 `stills_verify_sheet.jpg` 肉眼确认全镜首帧无吸偏。

@@ -1,17 +1,17 @@
 #!/usr/bin/env python3
 """
-frank-blind-study CLI (v1.2 — Full-Res Cinema Edition)
+frank-blind-study CLI (v2.2 — Full-Res Cinema + 5-Block Debrief + VideoToolbox Fast Engine)
 Zero-crop-violation, full-resolution, zero-flash, zero-spoiler, single-file MUBI/Criterion HTML builder
-for director shot-by-shot blind study.
+for director shot-by-shot blind study and 5-block visual debrief.
 
 Core Guarantees:
   - SACRED FRAME ASPECT: Never crop into active movie pixels to hide burned-in subtitles.
     Only strip pure black letterbox/pillarbox bars; decouple detection ROI (top 78% safe zone)
     from full-frame rendering + object-fit:contain player calibration.
+  - FAST 4K/HEVC ENGINE: Auto-uses macOS VideoToolbox hardware decode (-hwaccel videotoolbox) +
+    -an on scan passes + single-pass thumbnail extraction + contiguous-run merging in trimmed concat.
   - FULL-RES CINEMA CLARITY (never upscales beyond source):
-    Default full preset: HD stills up to 1920px wide (q:v 2) + zero-flash video up to 1600px wide (crf 23, aac 96k).
-    For 720p sources -> 100% native 1280px pixel-for-pixel parity; for 4K/1080p -> crisp Retina-ready clarity.
-    Automatically trims skipped commentary inserts/replays out of the embedded MP4 when segments skip >5%.
+    Default full preset: HD stills up to 1920px wide (q:v 2) + zero-flash video up to 1600px wide (high -bf 0, crf 24, aac 96k).
 """
 
 import argparse
@@ -36,6 +36,26 @@ CHROME_BIN = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
 
 def run_cmd(cmd, capture=True, check=True):
     return subprocess.run(cmd, capture_output=capture, text=True, check=check)
+
+
+_HWACCEL_CACHE = None
+
+
+def hwaccel_input_args():
+    """Return ['-hwaccel', 'videotoolbox'] on macOS when supported, else []."""
+    global _HWACCEL_CACHE
+    if _HWACCEL_CACHE is not None:
+        return list(_HWACCEL_CACHE)
+    if sys.platform == "darwin":
+        try:
+            r = subprocess.run(["ffmpeg", "-hide_banner", "-hwaccels"], capture_output=True, text=True)
+            if "videotoolbox" in r.stdout:
+                _HWACCEL_CACHE = ["-hwaccel", "videotoolbox"]
+                return list(_HWACCEL_CACHE)
+        except Exception:
+            pass
+    _HWACCEL_CACHE = []
+    return []
 
 
 def probe_video_info(video_path):
@@ -197,9 +217,12 @@ def cmd_probe(args):
         sx0, sy0 = int(round(cx * scale)), int(round(cy * scale))
         sx1, sy1 = int(round((cx + cw) * scale)) - 1, int(round((cy + ch) * scale)) - 1
         draw.rectangle([(sx0, sy0), (sx1, sy1)], outline=(0, 225, 255), width=2)
-        tag = f"t={fmt_tc(t)}  pure_cinema={pure_crop} ({cw/ch:.2f}:1)"
-        draw.rectangle([(tw - 410, 4), (tw - 4, 24)], fill=(0, 0, 0))
-        draw.text((tw - 404, 6), tag, fill=(0, 225, 255), font=font)
+        if is_full_frame:
+            tag = f"t={fmt_tc(t)}  FULL FRAME (crop=\"\", {src_w}x{src_h} {src_w/src_h:.2f}:1)"
+        else:
+            tag = f"t={fmt_tc(t)}  pure_cinema={pure_crop} ({cw/ch:.2f}:1)"
+        draw.rectangle([(tw - 450, 4), (tw - 4, 24)], fill=(0, 0, 0))
+        draw.text((tw - 444, 6), tag, fill=(0, 225, 255), font=font)
         rendered.append(small)
 
     canvas = Image.new("RGB", (tw, th * len(rendered)), (15, 15, 15))
@@ -209,13 +232,16 @@ def cmd_probe(args):
     canvas.save(preview_path, quality=88)
 
     meta["pure_cinema_crop"] = "" if is_full_frame else pure_crop
-    meta["pure_cinema_aspect"] = round(cw / float(ch), 3)
+    meta["pure_cinema_aspect"] = round((src_w / float(src_h)) if is_full_frame else (cw / float(ch)), 3)
     meta["preview_image"] = str(preview_path)
     out_json = out_dir / "probe.json"
     out_json.write_text(json.dumps(meta, ensure_ascii=False, indent=2), encoding="utf-8")
     print(f"OK probe -> {out_json}")
     print(f"Video: {src_w}x{src_h} ({meta['codec']}), {meta['duration']:.2f}s, audio={meta['has_audio']}")
-    print(f"Pure cinema crop (ONLY strips black bars, NEVER cuts active frame): {pure_crop} ({cw/ch:.2f}:1)")
+    if is_full_frame:
+        print(f"Pure cinema crop: \"\" (FULL FRAME {src_w}x{src_h}, {src_w/src_h:.2f}:1 — DO NOT CROP!)")
+    else:
+        print(f"Pure cinema crop (ONLY strips black bars, NEVER cuts active frame): {pure_crop} ({cw/ch:.2f}:1)")
     print(f"Inspect readable 960px ruler preview: {preview_path}")
 
 
@@ -232,17 +258,22 @@ def cmd_detect(args):
 
     cw, ch, cx, cy = parse_crop(args.crop, meta["width"], meta["height"])
 
-    # Decouple detection ROI from output crop:
-    # 1) Pre-scale to 480px wide BEFORE scene score (10x faster on 4K HEVC!)
+    # Decouple detection ROI from output crop + hardware decode (-hwaccel videotoolbox) + -an:
+    # 1) Pre-scale to 480px wide BEFORE scene score
     # 2) Compute scene score ONLY on top 78% of active movie frame so burned-in bottom subtitles
     #    never trigger false scene cuts — while output frame stays 100% uncropped!
     roi_h = even_int(ch * args.detect_top_ratio)
     roi_crop = f"{cw}:{roi_h}:{cx}:{cy}"
     vf = f"crop={roi_crop},scale=480:-2,select='gt(scene,{args.threshold})',showinfo"
+    hw = hwaccel_input_args()
 
     r = subprocess.run([
-        "ffmpeg", "-i", str(video), "-vf", vf, "-f", "null", "-"
+        "ffmpeg", *hw, "-i", str(video), "-an", "-vf", vf, "-f", "null", "-"
     ], capture_output=True, text=True)
+    if r.returncode != 0 and hw:
+        r = subprocess.run([
+            "ffmpeg", "-i", str(video), "-an", "-vf", vf, "-f", "null", "-"
+        ], capture_output=True, text=True)
 
     raw_pts = [float(m) for m in re.findall(r"pts_time:([\d\.]+)", r.stderr)]
     cuts = [0.0]
@@ -263,28 +294,33 @@ def cmd_detect(args):
     }
     out_json.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
 
-    # Parallel contact-sheet generation (6 workers instead of serial loop!)
+    # Fast single-pass contact-sheet extraction (1 hardware-decoded pass instead of 100+ 4K seeks!)
     sheet_paths = []
-    if not args.no_sheet:
+    if not args.no_sheet and cuts:
+        import numpy as np
+
         cell_w = 240
         cell_h = even_int(cell_w * ch / cw)
         crop_vf = f"crop={args.crop}," if args.crop else ""
         font = load_ui_font(12)
 
-        def grab_one(item):
-            g_idx, t = item
-            tmp_jpg = out_dir / f"_cand_{g_idx:03d}.jpg"
-            subprocess.run([
-                "ffmpeg", "-y", "-ss", f"{t + 0.08:.3f}", "-i", str(video),
-                "-vf", f"{crop_vf}scale={cell_w}:{cell_h}",
-                "-frames:v", "1", "-q:v", "5", str(tmp_jpg)
-            ], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=True)
-            im = Image.open(tmp_jpg).convert("RGB")
-            tmp_jpg.unlink(missing_ok=True)
-            return g_idx, im
-
-        with ThreadPoolExecutor(max_workers=6) as ex:
-            thumbs = dict(ex.map(grab_one, enumerate(cuts)))
+        # Decode once at 10fps tiny RGB pipe (hardware decoded!) and index exact candidate frames directly
+        thumb_fps = 10
+        proc = subprocess.Popen([
+            "ffmpeg", *hw, "-i", str(video), "-an",
+            "-vf", f"fps={thumb_fps},{crop_vf}scale={cell_w}:{cell_h}",
+            "-f", "rawvideo", "-pix_fmt", "rgb24", "-"
+        ], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+        raw_t = proc.stdout.read()
+        proc.wait()
+        fb = cell_w * cell_h * 3
+        nt = len(raw_t) // fb
+        thumbs = {}
+        if nt > 0:
+            arr_t = np.frombuffer(raw_t[: nt * fb], dtype=np.uint8).reshape((nt, cell_h, cell_w, 3))
+            for g_idx, t in enumerate(cuts):
+                fi = min(nt - 1, max(0, int(round((t + 0.08) * thumb_fps))))
+                thumbs[g_idx] = Image.fromarray(arr_t[fi])
 
         cols = 5
         per_page = 35
@@ -298,7 +334,8 @@ def cmd_detect(args):
                 g_idx = p * per_page + j
                 x = (j % cols) * cell_w
                 y = (j // cols) * cell_h
-                sheet.paste(thumbs[g_idx], (x, y))
+                if g_idx in thumbs:
+                    sheet.paste(thumbs[g_idx], (x, y))
                 draw.rectangle([(x, y), (x + 115, y + 18)], fill=(0, 0, 0))
                 draw.text((x + 4, y + 2), f"#{g_idx+1:02d} {fmt_tc(t)}", fill=(255, 220, 120), font=font)
             sp = out_dir / f"candidates_sheet_{p+1}.jpg"
@@ -368,14 +405,15 @@ def cmd_prep(args):
     cw, ch, cx, cy = parse_crop(crop_str, meta["width"], meta["height"])
     fps = args.fps
 
-    # Step 1: Pixel-MAD exact integer frame snapping on TOP 78% safe ROI (immune to bottom subtitle pops!)
+    # Step 1: Pixel-MAD exact integer frame snapping on TOP 78% safe ROI (hardware decoded + -an!)
     mad_w = 160
     roi_h = even_int(ch * 0.78)
     mad_h = even_int(mad_w * roi_h / cw)
     vf_mad = f"fps={fps},crop={cw}:{roi_h}:{cx}:{cy},scale={mad_w}:{mad_h}"
+    hw = hwaccel_input_args()
 
     proc = subprocess.Popen([
-        "ffmpeg", "-i", str(video),
+        "ffmpeg", *hw, "-i", str(video), "-an",
         "-vf", vf_mad, "-f", "rawvideo", "-pix_fmt", "rgb24", "-"
     ], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
     raw_bytes = proc.stdout.read()
@@ -455,37 +493,55 @@ def cmd_prep(args):
     base_vf = f"fps={fps}," + (f"crop={crop_str}," if crop_str else "") + f"scale={vid_w}:{vid_h}:flags=lanczos,setsar=1"
 
     if use_concat_trim:
-        # Strip skipped inserts/replays cleanly out of the embedded MP4 so saved MB goes straight to HD clarity!
+        # Merge adjacent contiguous shots (f0 == prev_f1) into contiguous runs so 136 shots with 6 gaps
+        # becomes split=7 + concat=7 instead of a 136-branch monster filtergraph (zero audio clicks, low RAM!)
+        runs = []
+        for f0, f1 in zip(exact_frame_starts, exact_frame_ends):
+            if runs and f0 == runs[-1][1]:
+                runs[-1][1] = f1
+            else:
+                runs.append([f0, f1])
+
         play_segments = []
         play_cuts = []
         cum_f = 0
-        fc_lines = [f"[0:v]{base_vf},split={len(exact_frame_starts)}" + "".join(f"[vin{i}]" for i in range(len(exact_frame_starts)))]
-        if meta["has_audio"]:
-            fc_lines.append(f"[0:a]asplit={len(exact_frame_starts)}" + "".join(f"[ain{i}]" for i in range(len(exact_frame_starts))))
-        concat_inputs = []
-        for i, (f0, f1) in enumerate(zip(exact_frame_starts, exact_frame_ends)):
-            t0_src, t1_src = f0 / float(fps), f1 / float(fps)
-            fc_lines.append(f"[vin{i}]trim=start_frame={f0}:end_frame={f1},setpts=PTS-STARTPTS[v{i}]")
-            if meta["has_audio"]:
-                fc_lines.append(f"[ain{i}]atrim=start={t0_src:.4f}:end={t1_src:.4f},asetpts=PTS-STARTPTS[a{i}]")
-                concat_inputs.append(f"[v{i}][a{i}]")
-            else:
-                concat_inputs.append(f"[v{i}]")
+        for f0, f1 in zip(exact_frame_starts, exact_frame_ends):
             p0 = round(cum_f / float(fps), 4)
             cum_f += (f1 - f0)
             p1 = round(cum_f / float(fps), 4)
             play_cuts.append(p0)
             play_segments.append([p0, p1])
 
-        a_flag = 1 if meta["has_audio"] else 0
-        out_maps = "[vout][aout]" if meta["has_audio"] else "[vout]"
-        fc_lines.append("".join(concat_inputs) + f"concat=n={len(exact_frame_starts)}:v=1:a={a_flag}{out_maps}")
+        n_runs = len(runs)
+        if n_runs == 1:
+            r0, r1 = runs[0]
+            t0_src, t1_src = r0 / float(fps), r1 / float(fps)
+            fc_lines = [f"[0:v]{base_vf},trim=start_frame={r0}:end_frame={r1},setpts=PTS-STARTPTS[vout]"]
+            if meta["has_audio"]:
+                fc_lines.append(f"[0:a]atrim=start={t0_src:.4f}:end={t1_src:.4f},asetpts=PTS-STARTPTS[aout]")
+        else:
+            fc_lines = [f"[0:v]{base_vf},split={n_runs}" + "".join(f"[vin{i}]" for i in range(n_runs))]
+            if meta["has_audio"]:
+                fc_lines.append(f"[0:a]asplit={n_runs}" + "".join(f"[ain{i}]" for i in range(n_runs)))
+            concat_inputs = []
+            for i, (r0, r1) in enumerate(runs):
+                t0_src, t1_src = r0 / float(fps), r1 / float(fps)
+                fc_lines.append(f"[vin{i}]trim=start_frame={r0}:end_frame={r1},setpts=PTS-STARTPTS[v{i}]")
+                if meta["has_audio"]:
+                    fc_lines.append(f"[ain{i}]atrim=start={t0_src:.4f}:end={t1_src:.4f},asetpts=PTS-STARTPTS[a{i}]")
+                    concat_inputs.append(f"[v{i}][a{i}]")
+                else:
+                    concat_inputs.append(f"[v{i}]")
+            a_flag = 1 if meta["has_audio"] else 0
+            out_maps = "[vout][aout]" if meta["has_audio"] else "[vout]"
+            fc_lines.append("".join(concat_inputs) + f"concat=n={n_runs}:v=1:a={a_flag}{out_maps}")
+
         fc_path = out_dir / "_concat_filter.txt"
         fc_path.write_text(";\n".join(fc_lines), encoding="utf-8")
 
         kf_expr = ",".join(f"{t:.4f}" for t in play_cuts)
         enc_cmd = [
-            "ffmpeg", "-y", "-i", str(video),
+            "ffmpeg", "-y", *hw, "-i", str(video),
             "-filter_complex_script", str(fc_path),
             "-map", "[vout]",
         ]
@@ -502,11 +558,12 @@ def cmd_prep(args):
         subprocess.run(enc_cmd, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, check=True)
         fc_path.unlink(missing_ok=True)
     else:
+        n_runs = 1
         play_cuts = exact_cuts
         play_segments = exact_segments
         kf_expr = ",".join(f"{t:.4f}" for t in play_cuts)
         enc_cmd = [
-            "ffmpeg", "-y", "-i", str(video),
+            "ffmpeg", "-y", *hw, "-i", str(video),
             "-vf", base_vf,
             "-c:v", "libx264", "-preset", "medium", "-crf", str(args.crf),
             "-profile:v", "high", "-bf", "0", "-pix_fmt", "yuv420p",
@@ -519,7 +576,7 @@ def cmd_prep(args):
         enc_cmd += ["-movflags", "+faststart", str(mp4_out)]
         subprocess.run(enc_cmd, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, check=True)
 
-    # Step 3: Extract full-res HD true first frames in parallel directly from original source video
+    # Step 3: Extract full-res HD true first frames in parallel (hardware decoded!)
     still_w = even_int(min(args.still_width, cw))
     still_h = even_int(still_w * ch / cw)
     vf_still = (f"crop={crop_str}," if crop_str else "") + f"scale={still_w}:{still_h}:flags=lanczos"
@@ -529,7 +586,7 @@ def cmd_prep(args):
         t_img = (f_idx + 0.5) / float(fps)
         out_jpg = stills_dir / f"shot_{idx+1:03d}.jpg"
         subprocess.run([
-            "ffmpeg", "-y", "-ss", f"{t_img:.4f}", "-i", str(video),
+            "ffmpeg", "-y", *hw, "-ss", f"{t_img:.4f}", "-i", str(video), "-an",
             "-vf", vf_still, "-frames:v", "1", "-q:v", "2", str(out_jpg)
         ], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=True)
 
@@ -551,6 +608,7 @@ def cmd_prep(args):
         "total_dur": total_dur,
         "net_dur": net_dur,
         "trimmed_concat": use_concat_trim,
+        "concat_runs": n_runs,
         "shot_count": len(play_cuts),
         "video_width": vid_w,
         "video_height": vid_h,
@@ -567,7 +625,7 @@ def cmd_prep(args):
     manifest_path = out_dir / "prep_manifest.json"
     manifest_path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
     mb = mp4_out.stat().st_size / (1024 * 1024)
-    trim_note = " (skipped inserts trimmed out!)" if use_concat_trim else ""
+    trim_note = f" (skipped inserts trimmed via {n_runs} merged runs!)" if use_concat_trim else ""
     print(f"OK prep -> {manifest_path}")
     print(f"  {len(play_cuts)} exact cuts snapped at {fps}fps CFR (net={net_dur:.2f}s, source={total_dur:.2f}s){trim_note}")
     print(f"  Zero-flash MP4: {mp4_out} ({mb:.2f} MB, {vid_w}x{vid_h}, crf={args.crf})")
@@ -897,7 +955,7 @@ def cmd_preview(args):
 
 
 def main():
-    p = argparse.ArgumentParser(description="frank-blind-study CLI v1.2 (Full-Res Cinema)")
+    p = argparse.ArgumentParser(description="frank-blind-study CLI v2.2 (Full-Res Cinema + VideoToolbox)")
     sub = p.add_subparsers(dest="cmd", required=True)
 
     sp = sub.add_parser("probe", help="Inspect video & emit readable 960px Y-ruler preview (letterbox-only crop)")
