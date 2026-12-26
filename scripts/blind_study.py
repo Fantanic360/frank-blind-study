@@ -1,17 +1,17 @@
 #!/usr/bin/env python3
 """
-frank-blind-study CLI (v1.1)
-Zero-crop-violation, zero-flash, zero-spoiler, single-file MUBI/Criterion HTML builder
+frank-blind-study CLI (v1.2 — Full-Res Cinema Edition)
+Zero-crop-violation, full-resolution, zero-flash, zero-spoiler, single-file MUBI/Criterion HTML builder
 for director shot-by-shot blind study.
 
 Core Guarantees:
   - SACRED FRAME ASPECT: Never crop into active movie pixels to hide burned-in subtitles.
     Only strip pure black letterbox/pillarbox bars; decouple detection ROI (top 78% safe zone)
     from full-frame rendering + object-fit:contain player calibration.
-  - FAST 4K/HEVC PIPELINE: Pre-scale to 480p before scene detection + parallel contact sheets;
-    probe scales to 960px BEFORE drawing crisp Y-coordinate rulers.
-  - ZERO-FLASH & ZERO-MIS-SNAP: Adaptive per-shot MAD snap window + black-frame avoidance +
-    automatic stills_verify_sheet.jpg contact sheet for 2-second full visual audit.
+  - FULL-RES CINEMA CLARITY (never upscales beyond source):
+    Default full preset: HD stills up to 1920px wide (q:v 2) + zero-flash video up to 1600px wide (crf 23, aac 96k).
+    For 720p sources -> 100% native 1280px pixel-for-pixel parity; for 4K/1080p -> crisp Retina-ready clarity.
+    Automatically trims skipped commentary inserts/replays out of the embedded MP4 when segments skip >5%.
 """
 
 import argparse
@@ -413,6 +413,7 @@ def cmd_prep(args):
 
     if has_segments:
         exact_frame_starts = []
+        exact_frame_ends = []
         exact_segments = []
         for seg in raw_segments:
             s_t, e_t = float(seg[0]), float(seg[1])
@@ -422,6 +423,7 @@ def cmd_prep(args):
             f0 = snap_time(s_t, 0, max_win=dyn_win, avoid_black=True)
             f1 = snap_time(e_t, f0 + 3, max_win=dyn_win, avoid_black=False) if e_t < total_dur - 0.1 else n_frames
             exact_frame_starts.append(f0)
+            exact_frame_ends.append(f1)
             exact_segments.append([round(f0 / float(fps), 4), round(f1 / float(fps), 4)])
         exact_cuts = [seg[0] for seg in exact_segments]
     else:
@@ -432,6 +434,7 @@ def cmd_prep(args):
             min_adj = min(t - prev_t, next_t - t)
             dyn_win = max(1, min(base_win, int(min_adj * fps * 0.30)))
             exact_frame_starts.append(snap_time(t, exact_frame_starts[-1] + 3, max_win=dyn_win, avoid_black=True))
+        exact_frame_ends = exact_frame_starts[1:] + [n_frames]
         exact_cuts = [round(f / float(fps), 4) for f in exact_frame_starts]
         exact_segments = [
             [exact_cuts[i], exact_cuts[i + 1] if i + 1 < len(exact_cuts) else total_dur]
@@ -439,29 +442,84 @@ def cmd_prep(args):
         ]
 
     # Step 2: Re-encode 30fps CFR, ZERO B-frames (-bf 0), forced IDR keyframe at every exact cut!
-    # Keep EXACT active-movie aspect ratio on both video and stills (zero crop mismatch!)
-    vid_w = even_int(args.video_width)
+    # Never upscale beyond original active-movie width cw; keep EXACT active-movie aspect ratio!
+    vid_w = even_int(min(args.video_width, cw))
     vid_h = even_int(vid_w * ch / cw)
     mp4_out = out_dir / "clean_zero_flash.mp4"
-    vf_enc = f"fps={fps}," + (f"crop={crop_str}," if crop_str else "") + f"scale={vid_w}:{vid_h}:flags=lanczos,setsar=1"
-    kf_expr = ",".join(f"{t:.4f}" for t in exact_cuts)
 
-    enc_cmd = [
-        "ffmpeg", "-y", "-i", str(video),
-        "-vf", vf_enc,
-        "-c:v", "libx264", "-preset", "medium", "-crf", str(args.crf),
-        "-profile:v", "baseline", "-bf", "0", "-pix_fmt", "yuv420p",
-        "-force_key_frames", kf_expr,
-    ]
-    if meta["has_audio"]:
-        enc_cmd += ["-c:a", "aac", "-ac", "1", "-b:a", "48k"]
+    net_frames = sum(max(1, f1 - f0) for f0, f1 in zip(exact_frame_starts, exact_frame_ends))
+    skipped_ratio = 1.0 - (net_frames / float(max(1, n_frames)))
+    use_concat_trim = has_segments and skipped_ratio > 0.05
+
+    base_vf = f"fps={fps}," + (f"crop={crop_str}," if crop_str else "") + f"scale={vid_w}:{vid_h}:flags=lanczos,setsar=1"
+
+    if use_concat_trim:
+        # Strip skipped inserts/replays cleanly out of the embedded MP4 so saved MB goes straight to HD clarity!
+        play_segments = []
+        play_cuts = []
+        cum_f = 0
+        fc_lines = [f"[0:v]{base_vf},split={len(exact_frame_starts)}" + "".join(f"[vin{i}]" for i in range(len(exact_frame_starts)))]
+        if meta["has_audio"]:
+            fc_lines.append(f"[0:a]asplit={len(exact_frame_starts)}" + "".join(f"[ain{i}]" for i in range(len(exact_frame_starts))))
+        concat_inputs = []
+        for i, (f0, f1) in enumerate(zip(exact_frame_starts, exact_frame_ends)):
+            t0_src, t1_src = f0 / float(fps), f1 / float(fps)
+            fc_lines.append(f"[vin{i}]trim=start_frame={f0}:end_frame={f1},setpts=PTS-STARTPTS[v{i}]")
+            if meta["has_audio"]:
+                fc_lines.append(f"[ain{i}]atrim=start={t0_src:.4f}:end={t1_src:.4f},asetpts=PTS-STARTPTS[a{i}]")
+                concat_inputs.append(f"[v{i}][a{i}]")
+            else:
+                concat_inputs.append(f"[v{i}]")
+            p0 = round(cum_f / float(fps), 4)
+            cum_f += (f1 - f0)
+            p1 = round(cum_f / float(fps), 4)
+            play_cuts.append(p0)
+            play_segments.append([p0, p1])
+
+        a_flag = 1 if meta["has_audio"] else 0
+        out_maps = "[vout][aout]" if meta["has_audio"] else "[vout]"
+        fc_lines.append("".join(concat_inputs) + f"concat=n={len(exact_frame_starts)}:v=1:a={a_flag}{out_maps}")
+        fc_path = out_dir / "_concat_filter.txt"
+        fc_path.write_text(";\n".join(fc_lines), encoding="utf-8")
+
+        kf_expr = ",".join(f"{t:.4f}" for t in play_cuts)
+        enc_cmd = [
+            "ffmpeg", "-y", "-i", str(video),
+            "-filter_complex_script", str(fc_path),
+            "-map", "[vout]",
+        ]
+        if meta["has_audio"]:
+            enc_cmd += ["-map", "[aout]", "-c:a", "aac", "-ac", "1", "-b:a", "96k"]
+        else:
+            enc_cmd += ["-an"]
+        enc_cmd += [
+            "-c:v", "libx264", "-preset", "medium", "-crf", str(args.crf),
+            "-profile:v", "high", "-bf", "0", "-pix_fmt", "yuv420p",
+            "-force_key_frames", kf_expr,
+            "-movflags", "+faststart", str(mp4_out)
+        ]
+        subprocess.run(enc_cmd, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, check=True)
+        fc_path.unlink(missing_ok=True)
     else:
-        enc_cmd += ["-an"]
-    enc_cmd += ["-movflags", "+faststart", str(mp4_out)]
-    subprocess.run(enc_cmd, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, check=True)
+        play_cuts = exact_cuts
+        play_segments = exact_segments
+        kf_expr = ",".join(f"{t:.4f}" for t in play_cuts)
+        enc_cmd = [
+            "ffmpeg", "-y", "-i", str(video),
+            "-vf", base_vf,
+            "-c:v", "libx264", "-preset", "medium", "-crf", str(args.crf),
+            "-profile:v", "high", "-bf", "0", "-pix_fmt", "yuv420p",
+            "-force_key_frames", kf_expr,
+        ]
+        if meta["has_audio"]:
+            enc_cmd += ["-c:a", "aac", "-ac", "1", "-b:a", "96k"]
+        else:
+            enc_cmd += ["-an"]
+        enc_cmd += ["-movflags", "+faststart", str(mp4_out)]
+        subprocess.run(enc_cmd, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, check=True)
 
-    # Step 3: Extract 960px HD true first frames in parallel directly from original source video
-    still_w = even_int(args.still_width)
+    # Step 3: Extract full-res HD true first frames in parallel directly from original source video
+    still_w = even_int(min(args.still_width, cw))
     still_h = even_int(still_w * ch / cw)
     vf_still = (f"crop={crop_str}," if crop_str else "") + f"scale={still_w}:{still_h}:flags=lanczos"
 
@@ -471,7 +529,7 @@ def cmd_prep(args):
         out_jpg = stills_dir / f"shot_{idx+1:03d}.jpg"
         subprocess.run([
             "ffmpeg", "-y", "-ss", f"{t_img:.4f}", "-i", str(video),
-            "-vf", vf_still, "-frames:v", "1", "-q:v", "3", str(out_jpg)
+            "-vf", vf_still, "-frames:v", "1", "-q:v", "2", str(out_jpg)
         ], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=True)
 
     with ThreadPoolExecutor(max_workers=6) as ex:
@@ -479,17 +537,20 @@ def cmd_prep(args):
 
     # Step 4: Emit full stills verification contact sheet so agent catches any mis-snap in 2 seconds!
     verify_sheet = out_dir / "stills_verify_sheet.jpg"
-    build_verify_sheet(stills_dir, exact_frame_starts, exact_segments, fps, cw, ch, verify_sheet)
+    build_verify_sheet(stills_dir, exact_frame_starts, play_segments, fps, cw, ch, verify_sheet)
 
-    net_dur = round(sum(max(0.0, seg[1] - seg[0]) for seg in exact_segments), 4)
+    net_dur = round(sum(max(0.0, seg[1] - seg[0]) for seg in play_segments), 4)
     manifest = {
         "source_video": str(video),
         "crop": crop_str,
+        "active_width": cw,
+        "active_height": ch,
         "fps": fps,
         "n_frames": n_frames,
         "total_dur": total_dur,
         "net_dur": net_dur,
-        "shot_count": len(exact_cuts),
+        "trimmed_concat": use_concat_trim,
+        "shot_count": len(play_cuts),
         "video_width": vid_w,
         "video_height": vid_h,
         "still_width": still_w,
@@ -498,15 +559,17 @@ def cmd_prep(args):
         "stills_dir": str(stills_dir),
         "verify_sheet": str(verify_sheet),
         "frame_starts": exact_frame_starts,
-        "cuts": exact_cuts,
-        "segments": exact_segments,
+        "source_segments": exact_segments,
+        "cuts": play_cuts,
+        "segments": play_segments,
     }
     manifest_path = out_dir / "prep_manifest.json"
     manifest_path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
     mb = mp4_out.stat().st_size / (1024 * 1024)
+    trim_note = " (skipped inserts trimmed out!)" if use_concat_trim else ""
     print(f"OK prep -> {manifest_path}")
-    print(f"  {len(exact_cuts)} exact cuts snapped at {fps}fps CFR (net={net_dur:.2f}s, source={total_dur:.2f}s)")
-    print(f"  Zero-flash MP4: {mp4_out} ({mb:.2f} MB, {vid_w}x{vid_h})")
+    print(f"  {len(play_cuts)} exact cuts snapped at {fps}fps CFR (net={net_dur:.2f}s, source={total_dur:.2f}s){trim_note}")
+    print(f"  Zero-flash MP4: {mp4_out} ({mb:.2f} MB, {vid_w}x{vid_h}, crf={args.crf})")
     print(f"  HD stills: {stills_dir} ({still_w}x{still_h}) | verify sheet: {verify_sheet}")
 
 
@@ -635,13 +698,15 @@ def cmd_build(args):
         "sourceUrl": source_url,
     }
 
+    ar_w = manifest.get("active_width") or manifest["still_width"]
+    ar_h = manifest.get("active_height") or manifest["still_height"]
     tpl = TEMPLATE_PATH.read_text(encoding="utf-8")
     replacements = {
         "__PAGE_TITLE__": html_lib.escape(f"{title} · {shot_count} 镜拉片册"),
         "__HEADING_TITLE__": html_lib.escape(title),
         "__FIRST_CHAP__": html_lib.escape(shots_payload[0]["chap"]),
         "__SHOT_COUNT__": str(shot_count),
-        "__ASPECT_RATIO__": f"{manifest['still_width']} / {manifest['still_height']}",
+        "__ASPECT_RATIO__": f"{ar_w} / {ar_h}",
         "__AGENT_PROMPT__": html_lib.escape(agent_prompt),
         "__CREDIT_HTML__": credit_html,
         "__SOURCE_LINK_HTML__": source_link_html,
@@ -699,7 +764,7 @@ def cmd_preview(args):
 
 
 def main():
-    p = argparse.ArgumentParser(description="frank-blind-study CLI v1.1")
+    p = argparse.ArgumentParser(description="frank-blind-study CLI v1.2 (Full-Res Cinema)")
     sub = p.add_subparsers(dest="cmd", required=True)
 
     sp = sub.add_parser("probe", help="Inspect video & emit readable 960px Y-ruler preview (letterbox-only crop)")
@@ -717,16 +782,16 @@ def main():
     sd.add_argument("--no-sheet", action="store_true")
     sd.set_defaults(func=cmd_detect)
 
-    sr = sub.add_parser("prep", help="Adaptive MAD snap, encode zero-flash CFR MP4, extract 960px HD stills + verify sheet")
+    sr = sub.add_parser("prep", help="Adaptive MAD snap, full-res zero-flash MP4 (auto-trims skipped inserts), Retina HD stills + verify sheet")
     sr.add_argument("--video", required=True)
     sr.add_argument("--cuts-json", required=True, help="JSON list of cuts or {cuts/segments: [...], crop: ...}")
     sr.add_argument("--out-dir", required=True)
     sr.add_argument("--crop", default="", help="Pure-cinema W:H:X:Y crop box (black bars ONLY, never active frame)")
     sr.add_argument("--fps", type=int, default=30)
     sr.add_argument("--snap-window", type=int, default=8, help="Max ±frames search window (auto-clamped to 30% of shot length)")
-    sr.add_argument("--video-width", type=int, default=640, help="Embedded video width (use 480 for >6min clips)")
-    sr.add_argument("--crf", type=int, default=28)
-    sr.add_argument("--still-width", type=int, default=960)
+    sr.add_argument("--video-width", type=int, default=1600, help="Max embedded video width (never upscales source; default 1600 full-res)")
+    sr.add_argument("--crf", type=int, default=24, help="H.264 CRF quality (default 24 full-res high -bf 0)")
+    sr.add_argument("--still-width", type=int, default=1920, help="Max HD first-frame still width (never upscales source; default 1920)")
     sr.set_defaults(func=cmd_prep)
 
     sa = sub.add_parser("audit", help="Run mechanical spoiler banlist check on shots.json")
