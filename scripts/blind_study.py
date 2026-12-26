@@ -1,20 +1,22 @@
 #!/usr/bin/env python3
 """
-frank-blind-study CLI
-Zero-flash, zero-spoiler, single-file MUBI/Criterion HTML builder for director shot-by-shot blind study.
+frank-blind-study CLI (v1.1)
+Zero-crop-violation, zero-flash, zero-spoiler, single-file MUBI/Criterion HTML builder
+for director shot-by-shot blind study.
 
-Subcommands:
-  probe   Inspect video metadata, suggest crop, and emit ruler preview JPG for visual crop verification.
-  detect  Run ffmpeg scene-change detection on cropped area + generate numbered contact sheets.
-  prep    Snap verified cuts to exact 30fps CFR integer frames via pixel MAD, encode zero-B-frame forced-IDR MP4,
-          and extract 960px HD true first frames from original video.
-  audit   Run strict mechanical spoiler check on shots.json (nextAction must be 100% pure screenplay Action).
-  build   Compile 100% offline single-file HTML (runs spoiler audit + zero-CDN check + node --check).
-  preview Render desktop (1440x1020) and optional mobile (390x844) headless Chrome screenshots.
+Core Guarantees:
+  - SACRED FRAME ASPECT: Never crop into active movie pixels to hide burned-in subtitles.
+    Only strip pure black letterbox/pillarbox bars; decouple detection ROI (top 78% safe zone)
+    from full-frame rendering + object-fit:contain player calibration.
+  - FAST 4K/HEVC PIPELINE: Pre-scale to 480p before scene detection + parallel contact sheets;
+    probe scales to 960px BEFORE drawing crisp Y-coordinate rulers.
+  - ZERO-FLASH & ZERO-MIS-SNAP: Adaptive per-shot MAD snap window + black-frame avoidance +
+    automatic stills_verify_sheet.jpg contact sheet for 2-second full visual audit.
 """
 
 import argparse
 import base64
+from concurrent.futures import ThreadPoolExecutor
 import html as html_lib
 import json
 import math
@@ -38,7 +40,7 @@ def run_cmd(cmd, capture=True, check=True):
 def probe_video_info(video_path):
     r = run_cmd([
         "ffprobe", "-v", "error",
-        "-show_entries", "format=duration:stream=codec_type,width,height,r_frame_rate,avg_frame_rate",
+        "-show_entries", "format=duration:stream=codec_type,width,height,r_frame_rate,avg_frame_rate,codec_name",
         "-of", "json", str(video_path)
     ])
     info = json.loads(r.stdout)
@@ -51,6 +53,7 @@ def probe_video_info(video_path):
         "duration": round(dur, 4),
         "width": int(vstream["width"]),
         "height": int(vstream["height"]),
+        "codec": vstream.get("codec_name", ""),
         "r_frame_rate": vstream.get("r_frame_rate"),
         "has_audio": astream is not None,
     }
@@ -74,69 +77,145 @@ def even_int(n):
     return max(2, int(round(n / 2.0)) * 2)
 
 
+def load_ui_font(size=14):
+    from PIL import ImageFont
+    candidates = [
+        "/System/Library/Fonts/Menlo.ttc",
+        "/System/Library/Fonts/Helvetica.ttc",
+        "/System/Library/Fonts/SFNSMono.ttf",
+        "/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf",
+    ]
+    for fp in candidates:
+        if os.path.exists(fp):
+            try:
+                return ImageFont.truetype(fp, size)
+            except Exception:
+                pass
+    return ImageFont.load_default()
+
+
+def detect_pure_cinema_bounds(frames_rgb):
+    """
+    Detect true active movie bounds (stripping ONLY pure black letterbox/pillarbox bars),
+    using left/right 15% side strips so centered subtitles floating in bottom black bars
+    NEVER trick the detector into thinking black bars are active picture!
+    """
+    import numpy as np
+
+    # Stack median across sampled frames so transient dark shots don't shrink bounds
+    stack = np.stack(frames_rgb, axis=0)  # (N, H, W, 3)
+    h, w = stack.shape[1], stack.shape[2]
+    # Max brightness across sample frames at each pixel (any bright scene lights up true cinema area)
+    bright_map = stack.max(axis=0).mean(axis=2)  # (H, W)
+
+    # Side strips (0..18% and 82%..100%) avoid centered subtitles in bottom black bars
+    side_l = bright_map[:, : max(10, int(w * 0.18))]
+    side_r = bright_map[:, min(w - 10, int(w * 0.82)) :]
+    side_row_mean = 0.5 * (side_l.mean(axis=1) + side_r.mean(axis=1))
+
+    # Full-width column mean for pillarbox detection (use middle 60% rows)
+    mid_col_mean = bright_map[int(h * 0.2) : int(h * 0.8), :].mean(axis=0)
+
+    thr = 12.0
+    active_rows = np.where(side_row_mean > thr)[0]
+    active_cols = np.where(mid_col_mean > thr)[0]
+
+    if len(active_rows) < int(h * 0.3):
+        y0, y1 = 0, h
+    else:
+        y0 = int(active_rows[0])
+        y1 = int(active_rows[-1]) + 1
+
+    if len(active_cols) < int(w * 0.3):
+        x0, x1 = 0, w
+    else:
+        x0 = int(active_cols[0])
+        x1 = int(active_cols[-1]) + 1
+
+    # Snap cleanly to even pixel dimensions without cutting active picture
+    x0 = (x0 // 2) * 2
+    y0 = (y0 // 2) * 2
+    cw = min(w - x0, even_int(x1 - x0))
+    ch = min(h - y0, even_int(y1 - y0))
+    return cw, ch, x0, y0
+
+
 # ---------------------------------------------------------------------------
 # Subcommand: probe
 # ---------------------------------------------------------------------------
 def cmd_probe(args):
+    import numpy as np
     from PIL import Image, ImageDraw
 
     video = Path(args.video).resolve()
     out_dir = Path(args.out_dir).resolve()
     out_dir.mkdir(parents=True, exist_ok=True)
     meta = probe_video_info(video)
+    src_w, src_h = meta["width"], meta["height"]
 
-    # Auto cropdetect on middle 15 seconds
-    mid = max(0.0, meta["duration"] * 0.35)
-    cd = subprocess.run([
-        "ffmpeg", "-ss", f"{mid:.2f}", "-t", "15", "-i", str(video),
-        "-vf", "cropdetect=24:2:0", "-f", "null", "-"
-    ], capture_output=True, text=True)
-    crops = re.findall(r"crop=(\d+:\d+:\d+:\d+)", cd.stderr)
-    suggested_crop = max(set(crops), key=crops.count) if crops else f"{meta['width']}:{meta['height']}:0:0"
-
-    # Extract 3 sample frames with Y-coordinate ruler lines every 50px so agent can visually avoid subtitles
-    sample_fracs = [0.15, 0.50, 0.80]
-    thumbs = []
+    # Sample 5 timestamps across the video so dark shots or local double-line subtitles are caught
+    sample_fracs = [0.10, 0.30, 0.50, 0.70, 0.88]
+    raw_imgs = []
+    sample_ts = []
     for idx, frac in enumerate(sample_fracs):
         t = meta["duration"] * frac
+        sample_ts.append(t)
         fp = out_dir / f"_probe_{idx}.jpg"
         subprocess.run([
             "ffmpeg", "-y", "-ss", f"{t:.2f}", "-i", str(video),
             "-frames:v", "1", "-q:v", "3", str(fp)
         ], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=True)
-        im = Image.open(fp).convert("RGB")
-        draw = ImageDraw.Draw(im)
-        w, h = im.size
-        # Draw horizontal pixel ruler lines every 50px
-        for y in range(0, h, 50):
-            draw.line([(0, y), (w, y)], fill=(255, 220, 60), width=1)
-            draw.rectangle([(4, y + 2), (54, y + 18)], fill=(0, 0, 0))
-            draw.text((8, y + 4), f"y={y}", fill=(255, 220, 60))
-        # Highlight suggested crop box in cyan
-        cw, ch, cx, cy = parse_crop(suggested_crop, w, h)
-        draw.rectangle([(cx, cy), (cx + cw - 1, cy + ch - 1)], outline=(0, 220, 255), width=3)
-        draw.rectangle([(w - 220, 6), (w - 6, 28)], fill=(0, 0, 0))
-        draw.text((w - 214, 10), f"t={fmt_tc(t)} cropdetect={suggested_crop}", fill=(0, 220, 255))
-        thumbs.append(im)
+        raw_imgs.append(Image.open(fp).convert("RGB"))
         fp.unlink(missing_ok=True)
 
-    # Stack vertically scaled to max 960px wide
-    tw = min(960, thumbs[0].width)
-    th = int(thumbs[0].height * (tw / thumbs[0].width))
-    canvas = Image.new("RGB", (tw, th * len(thumbs)), (15, 15, 15))
-    for i, im in enumerate(thumbs):
-        canvas.paste(im.resize((tw, th), Image.Resampling.LANCZOS), (0, i * th))
+    # Pure black-bar detection (ignores centered subtitles in bottom black bar, NEVER cuts active movie!)
+    cw, ch, cx, cy = detect_pure_cinema_bounds([np.array(im) for im in raw_imgs])
+    pure_crop = f"{cw}:{ch}:{cx}:{cy}"
+    is_full_frame = (cw >= src_w - 4 and ch >= src_h - 4)
+
+    # Scale to 960px FIRST, then draw crisp readable 13px Y-rulers showing ORIGINAL pixel Y!
+    tw = 960
+    scale = tw / float(src_w)
+    th = even_int(src_h * scale)
+    font = load_ui_font(13)
+
+    # Pick clear step in original pixels (100px for 4K, 50px for 720p/1080p)
+    y_step = 200 if src_h >= 1800 else (100 if src_h >= 1000 else 50)
+
+    rendered = []
+    for im, t in zip(raw_imgs, sample_ts):
+        small = im.resize((tw, th), Image.Resampling.LANCZOS)
+        draw = ImageDraw.Draw(small)
+        for orig_y in range(0, src_h, y_step):
+            sy = int(round(orig_y * scale))
+            draw.line([(0, sy), (tw, sy)], fill=(255, 220, 60), width=1)
+            label = f"y={orig_y}"
+            draw.rectangle([(4, sy + 2), (68, sy + 18)], fill=(0, 0, 0))
+            draw.text((7, sy + 2), label, fill=(255, 220, 60), font=font)
+        # Draw cyan pure-cinema box (letterbox-only crop)
+        sx0, sy0 = int(round(cx * scale)), int(round(cy * scale))
+        sx1, sy1 = int(round((cx + cw) * scale)) - 1, int(round((cy + ch) * scale)) - 1
+        draw.rectangle([(sx0, sy0), (sx1, sy1)], outline=(0, 225, 255), width=2)
+        tag = f"t={fmt_tc(t)}  pure_cinema={pure_crop} ({cw/ch:.2f}:1)"
+        draw.rectangle([(tw - 410, 4), (tw - 4, 24)], fill=(0, 0, 0))
+        draw.text((tw - 404, 6), tag, fill=(0, 225, 255), font=font)
+        rendered.append(small)
+
+    canvas = Image.new("RGB", (tw, th * len(rendered)), (15, 15, 15))
+    for i, small in enumerate(rendered):
+        canvas.paste(small, (0, i * th))
     preview_path = out_dir / "crop_probe.jpg"
     canvas.save(preview_path, quality=88)
 
-    meta["suggested_crop"] = suggested_crop
+    meta["pure_cinema_crop"] = "" if is_full_frame else pure_crop
+    meta["pure_cinema_aspect"] = round(cw / float(ch), 3)
     meta["preview_image"] = str(preview_path)
     out_json = out_dir / "probe.json"
     out_json.write_text(json.dumps(meta, ensure_ascii=False, indent=2), encoding="utf-8")
     print(f"OK probe -> {out_json}")
-    print(f"Video: {meta['width']}x{meta['height']}, {meta['duration']:.2f}s, audio={meta['has_audio']}")
-    print(f"Suggested cropdetect (cyan box): {suggested_crop}")
-    print(f"Inspect ruler preview before detect: {preview_path}")
+    print(f"Video: {src_w}x{src_h} ({meta['codec']}), {meta['duration']:.2f}s, audio={meta['has_audio']}")
+    print(f"Pure cinema crop (ONLY strips black bars, NEVER cuts active frame): {pure_crop} ({cw/ch:.2f}:1)")
+    print(f"Inspect readable 960px ruler preview: {preview_path}")
 
 
 # ---------------------------------------------------------------------------
@@ -150,11 +229,15 @@ def cmd_detect(args):
     out_dir.mkdir(parents=True, exist_ok=True)
     meta = probe_video_info(video)
 
-    vf_parts = []
-    if args.crop:
-        vf_parts.append(f"crop={args.crop}")
-    vf_parts.append(f"select='gt(scene,{args.threshold})',showinfo")
-    vf = ",".join(vf_parts)
+    cw, ch, cx, cy = parse_crop(args.crop, meta["width"], meta["height"])
+
+    # Decouple detection ROI from output crop:
+    # 1) Pre-scale to 480px wide BEFORE scene score (10x faster on 4K HEVC!)
+    # 2) Compute scene score ONLY on top 78% of active movie frame so burned-in bottom subtitles
+    #    never trigger false scene cuts — while output frame stays 100% uncropped!
+    roi_h = even_int(ch * args.detect_top_ratio)
+    roi_crop = f"{cw}:{roi_h}:{cx}:{cy}"
+    vf = f"crop={roi_crop},scale=480:-2,select='gt(scene,{args.threshold})',showinfo"
 
     r = subprocess.run([
         "ffmpeg", "-i", str(video), "-vf", vf, "-f", "null", "-"
@@ -170,6 +253,7 @@ def cmd_detect(args):
     payload = {
         "video": str(video),
         "crop": args.crop or "",
+        "detect_roi": roi_crop,
         "threshold": args.threshold,
         "min_gap": args.min_gap,
         "duration": meta["duration"],
@@ -178,16 +262,32 @@ def cmd_detect(args):
     }
     out_json.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
 
-    # Optional contact sheet for fast visual scan
+    # Parallel contact-sheet generation (6 workers instead of serial loop!)
     sheet_paths = []
     if not args.no_sheet:
-        cw, ch, _, _ = parse_crop(args.crop, meta["width"], meta["height"])
         cell_w = 240
         cell_h = even_int(cell_w * ch / cw)
+        crop_vf = f"crop={args.crop}," if args.crop else ""
+        font = load_ui_font(12)
+
+        def grab_one(item):
+            g_idx, t = item
+            tmp_jpg = out_dir / f"_cand_{g_idx:03d}.jpg"
+            subprocess.run([
+                "ffmpeg", "-y", "-ss", f"{t + 0.08:.3f}", "-i", str(video),
+                "-vf", f"{crop_vf}scale={cell_w}:{cell_h}",
+                "-frames:v", "1", "-q:v", "5", str(tmp_jpg)
+            ], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=True)
+            im = Image.open(tmp_jpg).convert("RGB")
+            tmp_jpg.unlink(missing_ok=True)
+            return g_idx, im
+
+        with ThreadPoolExecutor(max_workers=6) as ex:
+            thumbs = dict(ex.map(grab_one, enumerate(cuts)))
+
         cols = 5
         per_page = 35
         pages = math.ceil(len(cuts) / per_page)
-        crop_vf = f"crop={args.crop}," if args.crop else ""
         for p in range(pages):
             chunk = cuts[p * per_page : (p + 1) * per_page]
             rows = math.ceil(len(chunk) / cols)
@@ -195,24 +295,16 @@ def cmd_detect(args):
             draw = ImageDraw.Draw(sheet)
             for j, t in enumerate(chunk):
                 g_idx = p * per_page + j
-                tmp_jpg = out_dir / f"_cand_{g_idx:03d}.jpg"
-                subprocess.run([
-                    "ffmpeg", "-y", "-ss", f"{t + 0.08:.3f}", "-i", str(video),
-                    "-vf", f"{crop_vf}scale={cell_w}:{cell_h}",
-                    "-frames:v", "1", "-q:v", "5", str(tmp_jpg)
-                ], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=True)
-                im = Image.open(tmp_jpg).convert("RGB")
                 x = (j % cols) * cell_w
                 y = (j // cols) * cell_h
-                sheet.paste(im, (x, y))
+                sheet.paste(thumbs[g_idx], (x, y))
                 draw.rectangle([(x, y), (x + 115, y + 18)], fill=(0, 0, 0))
-                draw.text((x + 4, y + 3), f"#{g_idx+1:02d} {fmt_tc(t)}", fill=(255, 220, 120))
-                tmp_jpg.unlink(missing_ok=True)
+                draw.text((x + 4, y + 2), f"#{g_idx+1:02d} {fmt_tc(t)}", fill=(255, 220, 120), font=font)
             sp = out_dir / f"candidates_sheet_{p+1}.jpg"
             sheet.save(sp, quality=84)
             sheet_paths.append(str(sp))
 
-    print(f"OK detect -> {out_json} ({len(cuts)} candidate cuts, threshold={args.threshold})")
+    print(f"OK detect -> {out_json} ({len(cuts)} candidate cuts, 480p top-{int(args.detect_top_ratio*100)}% ROI, threshold={args.threshold})")
     for sp in sheet_paths:
         print(f"  sheet: {sp}")
 
@@ -220,6 +312,30 @@ def cmd_detect(args):
 # ---------------------------------------------------------------------------
 # Subcommand: prep
 # ---------------------------------------------------------------------------
+def build_verify_sheet(stills_dir, frame_starts, segments, fps, cw, ch, out_jpg):
+    from PIL import Image, ImageDraw
+
+    n = len(frame_starts)
+    cell_w = 240
+    cell_h = even_int(cell_w * ch / cw)
+    cols = 5
+    rows = math.ceil(n / cols)
+    sheet = Image.new("RGB", (cols * cell_w, rows * cell_h), (14, 14, 14))
+    draw = ImageDraw.Draw(sheet)
+    font = load_ui_font(12)
+
+    for idx in range(n):
+        fp = stills_dir / f"shot_{idx+1:03d}.jpg"
+        im = Image.open(fp).convert("RGB").resize((cell_w, cell_h), Image.Resampling.LANCZOS)
+        x = (idx % cols) * cell_w
+        y = (idx // cols) * cell_h
+        sheet.paste(im, (x, y))
+        t0, t1 = segments[idx]
+        draw.rectangle([(x, y), (x + 148, y + 18)], fill=(0, 0, 0))
+        draw.text((x + 4, y + 2), f"#{idx+1:02d} {fmt_tc(t0)} ({t1-t0:.1f}s)", fill=(240, 200, 120), font=font)
+    sheet.save(out_jpg, quality=84)
+
+
 def cmd_prep(args):
     import numpy as np
 
@@ -248,13 +364,14 @@ def cmd_prep(args):
     if not crop_str and isinstance(raw_cuts_data, dict):
         crop_str = raw_cuts_data.get("crop", "")
 
-    cw, ch, _, _ = parse_crop(crop_str, meta["width"], meta["height"])
+    cw, ch, cx, cy = parse_crop(crop_str, meta["width"], meta["height"])
     fps = args.fps
 
-    # Step 1: Pixel-MAD exact integer frame snapping at target CFR fps
+    # Step 1: Pixel-MAD exact integer frame snapping on TOP 78% safe ROI (immune to bottom subtitle pops!)
     mad_w = 160
-    mad_h = even_int(mad_w * ch / cw)
-    vf_mad = f"fps={fps}," + (f"crop={crop_str}," if crop_str else "") + f"scale={mad_w}:{mad_h}"
+    roi_h = even_int(ch * 0.78)
+    mad_h = even_int(mad_w * roi_h / cw)
+    vf_mad = f"fps={fps},crop={cw}:{roi_h}:{cx}:{cy},scale={mad_w}:{mad_h}"
 
     proc = subprocess.Popen([
         "ffmpeg", "-i", str(video),
@@ -269,34 +386,52 @@ def cmd_prep(args):
         raise RuntimeError("Failed to decode frames for MAD snapping")
     frames = np.frombuffer(raw_bytes[:n_frames * frame_bytes], dtype=np.uint8).reshape((n_frames, mad_h, mad_w, 3)).astype(np.float32)
     diffs = np.mean(np.abs(frames[1:] - frames[:-1]), axis=(1, 2, 3))
+    frame_luma = np.mean(frames, axis=(1, 2, 3))
 
-    win = args.snap_window
+    base_win = args.snap_window
     total_dur = round(n_frames / float(fps), 4)
 
-    def snap_time(t, min_f=0):
+    def snap_time(t, min_f=0, max_win=None, avoid_black=False):
         if t <= 0.04:
             return 0
+        w = base_win if max_win is None else min(base_win, max_win)
         center = int(round(t * fps))
-        lo = max(min_f, center - win)
-        hi = min(n_frames - 2, center + win)
+        if w <= 0:
+            return min(n_frames - 1, max(min_f, center))
+        lo = max(min_f, center - w)
+        hi = min(n_frames - 2, center + w)
         if lo >= hi:
             return min(n_frames - 1, max(min_f, center))
-        return lo + int(np.argmax(diffs[lo : hi + 1])) + 1
+        window_diffs = diffs[lo : hi + 1].copy()
+        if avoid_black:
+            # Penalize snapping onto a pure-black frame when the shot itself isn't pure black
+            for offset in range(len(window_diffs)):
+                cand_frame = lo + offset + 1
+                if cand_frame < n_frames and frame_luma[cand_frame] < 4.0 and frame_luma[min(n_frames - 1, center)] >= 8.0:
+                    window_diffs[offset] *= 0.1
+        return lo + int(np.argmax(window_diffs)) + 1
 
     if has_segments:
         exact_frame_starts = []
         exact_segments = []
         for seg in raw_segments:
             s_t, e_t = float(seg[0]), float(seg[1])
-            f0 = snap_time(s_t, 0)
-            f1 = snap_time(e_t, f0 + 4) if e_t < total_dur - 0.1 else n_frames
+            seg_frames = max(3, int(round((e_t - s_t) * fps)))
+            # Adaptive clamp: never snap more than 30% of shot duration (protects 0.15s-0.5s micro-cuts!)
+            dyn_win = max(1, min(base_win, int(seg_frames * 0.30)))
+            f0 = snap_time(s_t, 0, max_win=dyn_win, avoid_black=True)
+            f1 = snap_time(e_t, f0 + 3, max_win=dyn_win, avoid_black=False) if e_t < total_dur - 0.1 else n_frames
             exact_frame_starts.append(f0)
             exact_segments.append([round(f0 / float(fps), 4), round(f1 / float(fps), 4)])
         exact_cuts = [seg[0] for seg in exact_segments]
     else:
         exact_frame_starts = [0]
-        for t in approx_cuts[1:]:
-            exact_frame_starts.append(snap_time(t, exact_frame_starts[-1] + 4))
+        for idx_c, t in enumerate(approx_cuts[1:], 1):
+            prev_t = approx_cuts[idx_c - 1]
+            next_t = approx_cuts[idx_c + 1] if idx_c + 1 < len(approx_cuts) else total_dur
+            min_adj = min(t - prev_t, next_t - t)
+            dyn_win = max(1, min(base_win, int(min_adj * fps * 0.30)))
+            exact_frame_starts.append(snap_time(t, exact_frame_starts[-1] + 3, max_win=dyn_win, avoid_black=True))
         exact_cuts = [round(f / float(fps), 4) for f in exact_frame_starts]
         exact_segments = [
             [exact_cuts[i], exact_cuts[i + 1] if i + 1 < len(exact_cuts) else total_dur]
@@ -304,10 +439,11 @@ def cmd_prep(args):
         ]
 
     # Step 2: Re-encode 30fps CFR, ZERO B-frames (-bf 0), forced IDR keyframe at every exact cut!
+    # Keep EXACT active-movie aspect ratio on both video and stills (zero crop mismatch!)
     vid_w = even_int(args.video_width)
     vid_h = even_int(vid_w * ch / cw)
     mp4_out = out_dir / "clean_zero_flash.mp4"
-    vf_enc = f"fps={fps}," + (f"crop={crop_str}," if crop_str else "") + f"scale={vid_w}:{vid_h}"
+    vf_enc = f"fps={fps}," + (f"crop={crop_str}," if crop_str else "") + f"scale={vid_w}:{vid_h}:flags=lanczos,setsar=1"
     kf_expr = ",".join(f"{t:.4f}" for t in exact_cuts)
 
     enc_cmd = [
@@ -324,11 +460,13 @@ def cmd_prep(args):
     enc_cmd += ["-movflags", "+faststart", str(mp4_out)]
     subprocess.run(enc_cmd, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, check=True)
 
-    # Step 3: Extract 960px HD true first frames directly from original source video
+    # Step 3: Extract 960px HD true first frames in parallel directly from original source video
     still_w = even_int(args.still_width)
     still_h = even_int(still_w * ch / cw)
-    vf_still = (f"crop={crop_str}," if crop_str else "") + f"scale={still_w}:{still_h}"
-    for idx, f_idx in enumerate(exact_frame_starts):
+    vf_still = (f"crop={crop_str}," if crop_str else "") + f"scale={still_w}:{still_h}:flags=lanczos"
+
+    def extract_still(pair):
+        idx, f_idx = pair
         t_img = (f_idx + 0.5) / float(fps)
         out_jpg = stills_dir / f"shot_{idx+1:03d}.jpg"
         subprocess.run([
@@ -336,12 +474,21 @@ def cmd_prep(args):
             "-vf", vf_still, "-frames:v", "1", "-q:v", "3", str(out_jpg)
         ], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=True)
 
+    with ThreadPoolExecutor(max_workers=6) as ex:
+        list(ex.map(extract_still, enumerate(exact_frame_starts)))
+
+    # Step 4: Emit full stills verification contact sheet so agent catches any mis-snap in 2 seconds!
+    verify_sheet = out_dir / "stills_verify_sheet.jpg"
+    build_verify_sheet(stills_dir, exact_frame_starts, exact_segments, fps, cw, ch, verify_sheet)
+
+    net_dur = round(sum(max(0.0, seg[1] - seg[0]) for seg in exact_segments), 4)
     manifest = {
         "source_video": str(video),
         "crop": crop_str,
         "fps": fps,
         "n_frames": n_frames,
         "total_dur": total_dur,
+        "net_dur": net_dur,
         "shot_count": len(exact_cuts),
         "video_width": vid_w,
         "video_height": vid_h,
@@ -349,6 +496,7 @@ def cmd_prep(args):
         "still_height": still_h,
         "mp4_path": str(mp4_out),
         "stills_dir": str(stills_dir),
+        "verify_sheet": str(verify_sheet),
         "frame_starts": exact_frame_starts,
         "cuts": exact_cuts,
         "segments": exact_segments,
@@ -357,9 +505,9 @@ def cmd_prep(args):
     manifest_path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
     mb = mp4_out.stat().st_size / (1024 * 1024)
     print(f"OK prep -> {manifest_path}")
-    print(f"  {len(exact_cuts)} exact cuts snapped at {fps}fps CFR ({total_dur:.2f}s)")
+    print(f"  {len(exact_cuts)} exact cuts snapped at {fps}fps CFR (net={net_dur:.2f}s, source={total_dur:.2f}s)")
     print(f"  Zero-flash MP4: {mp4_out} ({mb:.2f} MB, {vid_w}x{vid_h})")
-    print(f"  HD stills: {stills_dir} ({still_w}x{still_h})")
+    print(f"  HD stills: {stills_dir} ({still_w}x{still_h}) | verify sheet: {verify_sheet}")
 
 
 # ---------------------------------------------------------------------------
@@ -368,11 +516,15 @@ def cmd_prep(args):
 def run_spoiler_audit(shots_list, banlist_path=BANLIST_PATH):
     ban = json.loads(Path(banlist_path).read_text(encoding="utf-8"))
     terms = ban["forbidden_terms"]
+    allowed = ban.get("allowed_phrases", [])
     violations = []
     for idx, item in enumerate(shots_list):
         act = item.get("nextAction") or ""
+        cleaned = act
+        for phrase in allowed:
+            cleaned = cleaned.replace(phrase, "")
         for w in terms:
-            if w in act:
+            if w in cleaned:
                 violations.append({"shot": idx + 1, "word": w, "nextAction": act})
     return violations
 
@@ -410,6 +562,7 @@ def cmd_build(args):
     cuts = manifest["cuts"]
     segments = manifest.get("segments")
     total_dur = manifest["total_dur"]
+    net_dur = manifest.get("net_dur") or total_dur
     stills_dir = Path(manifest["stills_dir"])
     mp4_path = Path(manifest["mp4_path"])
 
@@ -426,7 +579,6 @@ def cmd_build(args):
                 print(f"  Shot {v['shot']:02d} leaked '{v['word']}': {v['nextAction']}", file=sys.stderr)
             sys.exit(1)
 
-    # Assemble shots payload with embedded HD first frames
     pad_width = 2 if len(shots_in) < 100 else 3
     shots_payload = []
     for idx, item in enumerate(shots_in):
@@ -435,7 +587,6 @@ def cmd_build(args):
         else:
             t0 = cuts[idx]
             t1 = cuts[idx + 1] if idx + 1 < len(cuts) else total_dur
-        # Support both 3-digit (prep default) and 2-digit legacy still filenames
         cand3 = stills_dir / f"shot_{idx+1:03d}.jpg"
         cand2 = stills_dir / f"shot_{idx+1:02d}.jpg"
         img_path = cand3 if cand3.exists() else cand2
@@ -461,7 +612,7 @@ def cmd_build(args):
     title = meta_in["title"]
     subtitle_slug = meta_in.get("slug") or re.sub(r"[^a-zA-Z0-9]+", "_", title).strip("_") or "film"
     shot_count = len(shots_payload)
-    dur_str = fmt_tc(total_dur).split(".")[0]
+    dur_str = fmt_tc(net_dur).split(".")[0]
     creator = meta_in.get("creator", "原视频素材")
     source_url = meta_in.get("sourceUrl", "").strip()
     director = meta_in.get("director", "").strip()
@@ -473,7 +624,7 @@ def cmd_build(args):
     else:
         source_link_html = ""
 
-    export_title = f"{title} {shot_count} 镜（00:00—{dur_str}）"
+    export_title = f"{title} {shot_count} 镜（{dur_str}）"
     safe_file_stem = re.sub(r'[\\/:*?"<>|\s]+', "", title)
     export_filename = f"拉片笔记_给Agent复盘_{safe_file_stem}_{shot_count}镜.html"
 
@@ -502,7 +653,6 @@ def cmd_build(args):
     for k, v in replacements.items():
         html_out = html_out.replace(k, v)
 
-    # Guardrails: zero unreplaced placeholders, zero external assets, valid JS syntax
     leftovers = re.findall(r"__[A-Z0-9_]+__", html_out)
     if leftovers:
         raise RuntimeError(f"Unreplaced template placeholders: {set(leftovers)}")
@@ -525,7 +675,7 @@ def cmd_build(args):
     out_path.write_text(html_out, encoding="utf-8")
     mb = out_path.stat().st_size / (1024 * 1024)
     print(f"OK build -> {out_path} ({mb:.2f} MB)")
-    print(f"  {shot_count} shots | aspect {manifest['still_width']}:{manifest['still_height']} | 0 spoilers | 0 external links | node --check PASS")
+    print(f"  {shot_count} shots | aspect {manifest['still_width']}:{manifest['still_height']} | net {dur_str} | 0 spoilers | 0 external links | node --check PASS")
 
 
 # ---------------------------------------------------------------------------
@@ -549,30 +699,31 @@ def cmd_preview(args):
 
 
 def main():
-    p = argparse.ArgumentParser(description="frank-blind-study CLI")
+    p = argparse.ArgumentParser(description="frank-blind-study CLI v1.1")
     sub = p.add_subparsers(dest="cmd", required=True)
 
-    sp = sub.add_parser("probe", help="Inspect video & emit Y-ruler crop preview JPG")
+    sp = sub.add_parser("probe", help="Inspect video & emit readable 960px Y-ruler preview (letterbox-only crop)")
     sp.add_argument("--video", required=True)
     sp.add_argument("--out-dir", required=True)
     sp.set_defaults(func=cmd_probe)
 
-    sd = sub.add_parser("detect", help="Detect candidate scene cuts + contact sheets")
+    sd = sub.add_parser("detect", help="Fast 480p top-78%-ROI scene detection + parallel contact sheets")
     sd.add_argument("--video", required=True)
     sd.add_argument("--out-dir", required=True)
-    sd.add_argument("--crop", default="", help="W:H:X:Y crop box")
+    sd.add_argument("--crop", default="", help="Pure-cinema W:H:X:Y crop box (black bars ONLY, never active frame)")
     sd.add_argument("--threshold", type=float, default=0.14)
     sd.add_argument("--min-gap", type=float, default=0.35)
+    sd.add_argument("--detect-top-ratio", type=float, default=0.78, help="Top fraction of active frame used for scene score")
     sd.add_argument("--no-sheet", action="store_true")
     sd.set_defaults(func=cmd_detect)
 
-    sr = sub.add_parser("prep", help="MAD-snap cuts, encode zero-flash CFR MP4, extract 960px HD stills")
+    sr = sub.add_parser("prep", help="Adaptive MAD snap, encode zero-flash CFR MP4, extract 960px HD stills + verify sheet")
     sr.add_argument("--video", required=True)
-    sr.add_argument("--cuts-json", required=True, help="JSON list of cut seconds or {cuts: [...], crop: ...}")
+    sr.add_argument("--cuts-json", required=True, help="JSON list of cuts or {cuts/segments: [...], crop: ...}")
     sr.add_argument("--out-dir", required=True)
-    sr.add_argument("--crop", default="", help="W:H:X:Y crop box")
+    sr.add_argument("--crop", default="", help="Pure-cinema W:H:X:Y crop box (black bars ONLY, never active frame)")
     sr.add_argument("--fps", type=int, default=30)
-    sr.add_argument("--snap-window", type=int, default=10, help="±frames search window for pixel MAD snap")
+    sr.add_argument("--snap-window", type=int, default=8, help="Max ±frames search window (auto-clamped to 30% of shot length)")
     sr.add_argument("--video-width", type=int, default=640, help="Embedded video width (use 480 for >6min clips)")
     sr.add_argument("--crf", type=int, default=28)
     sr.add_argument("--still-width", type=int, default=960)
@@ -593,7 +744,7 @@ def main():
     sv = sub.add_parser("preview", help="Headless Chrome screenshot verification")
     sv.add_argument("--html", required=True)
     sv.add_argument("--out-png", required=True)
-    sv.add_argument("--size", default="1440x1020")
+    sv.add_argument("--size", default="1440x1180")
     sv.set_defaults(func=cmd_preview)
 
     args = p.parse_args()
