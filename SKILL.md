@@ -4,7 +4,7 @@ description: >-
   把任意电影拉片或影视片段（抖音/B站/YouTube 链接或本地 MP4）做成 100% 离线、可分享的「逐镜盲猜拉片 HTML」（MUBI 暗调影厅视觉、原片 100% 完整构图零裁切、零剧透纯剧本下一拍、零闪帧单镜点播、一键复制或导出轻量笔记给 Agent 复盘）。当用户发来视频链接/本地视频并要求“做成学习模式 / 逐镜盲猜 HTML / 按模板拆电影镜头 / 拉片手账”时触发。
 ---
 
-# Frank 电影逐镜盲猜拉片 HTML 生成器（v1.2 · 满血原画质版）
+# Frank 电影逐镜盲猜拉片 HTML 生成器（v2.0 · 满血原画 + 8 维视觉复盘闭环）
 
 把任何电影片段或拉片解说视频，编译成单文件离线 HTML 盲猜学习册：看当前镜完整原画幅首帧（点右上角零闪帧只播本镜）→ 按「纯剧本下一拍」先在脑海构建画面 → 亮出原片镜头语言与导演心法 → 一键导出给任意 Agent 复盘。
 
@@ -105,6 +105,43 @@ python3 ~/.agents/skills/frank-blind-study/scripts/blind_study.py preview \
 ```
 （16:9 满幅视频可传 `--size 1440x1320` 确保底部 2 按钮与来源栏一并露全。）
 用 `read_file` 亲眼查看 `preview_1440.png`，确认画幅 100% 完整无裁边、顶部刻度尺不溢出、下一拍零剧透、底部双按钮正常，验收通过后交付可点击文件路径。
+
+### Step 7 · 8 维度视觉复盘闭环（收到用户的笔记 HTML 时触发）
+当用户练完盲猜册并把导出的轻量笔记 HTML（含 `director-blind-study-export` JSON）交回来复盘时，**严禁只回纯文字**——必须直接回挂本地已有的 `prep_manifest.json` 满血首帧与零闪帧 MP4，对照真实电影画面输出一份「可看图、可单镜点播的导演视觉复盘报告 HTML」：
+1. **看真图写实评（反脑补）**：先用 `read_file` 翻看 `<work_dir>/media/stills_verify_sheet.jpg` 及关键分水岭镜的高清首帧，核准原片真实光位、景别、色调、道具与表演微动作；顺手温和纠偏用户语音输入错字（保留原意，并在 `myIdeaRaw` 保留原始口述）。
+2. **编写 `<work_dir>/debrief.json`**（必须覆盖 8 大实战导演维度：①景别与切换节奏 ②构图与空间关系 ③机位角度与权力视点 ④运镜与动势剪辑 ⑤光影与色调层次 ⑥人物表演与微动作 ⑦剪辑节奏与声画结构 ⑧AI 导演指令转化精度）：
+   ```json
+   {
+     "subtitle": "一句话副标题",
+     "executiveVerdict": "2-3 句直球总评（先点强项，再刀刀见血指出最核心短板）",
+     "dimensions": [{"name": "景别与切换节奏", "score": 7.5, "verdict": "一句基于真实镜号的大白话诊断"}],
+     "strengths": [{"title": "强项名", "detail": "结合具体镜号的依据", "shots": ["10", "19"]}],
+     "weaknesses": [{"title": "手癖/盲区名", "detail": "结合具体镜号的依据与代价", "shots": ["11", "23", "44"]}],
+     "prescriptions": [{"title": "下期处方名", "rule": "具体可执行的禁令或加练规矩"}],
+     "shots": [
+       {
+         "chap": "章节", "title": "原片标题", "action": "剧本 Action",
+         "myIdeaClean": "纠偏后可读版用户接法", "myIdeaRaw": "原始口述",
+         "origNote": "原片实拍与调度意图",
+         "category": "master|habit|win|std", "isKey": true,
+         "dimensions": [{"label": "光影", "text": "..."}],
+         "quickNote": "非分水岭镜的一句话精准点评",
+         "aiPromptDemo": "顺着用户直觉升级后的精准 AI 导演指令示范（分水岭镜必填）"
+       }
+     ]
+   }
+   ```
+   - **编写防坑 3 条**：① `dimensions[].name` 控制在 8 字内、**不加数字序号**（防 4 列卡片折行）；② `debrief.shots[i].action` 是**本镜**剧本动作，对应 `shots.json` 里的 `shots[i-1].nextAction`（可直接给 `debrief` 传 `--shots-json` 自动对齐）；③ 至少精选 **12–16 个分水岭镜头**（`isKey: true`，涵盖高光 `win` / 手癖 `habit` / 大师差距 `master`），每镜 4 或 6 项显微拆解 + 1 句可直接复制喂给 Seedance 的中文导演指令示范，其余镜头统一标 `std` 配简短 `quickNote`。
+3. **编译并截图验收**：
+   ```bash
+   python3 ~/.agents/skills/frank-blind-study/scripts/blind_study.py debrief \
+     --manifest "<work_dir>/media/prep_manifest.json" \
+     --debrief-json "<work_dir>/debrief.json" \
+     --meta-json "<work_dir>/meta.json" \
+     --shots-json "<work_dir>/shots.json" \
+     --out-html "<目标路径/片名_导演视觉复盘报告.html>"
+   ```
+   跑 `preview --size 1440x2400` 同时核验顶部 8 维总盘、时长节拍图与首张完整电影画幅卡片后交付。
 
 ---
 

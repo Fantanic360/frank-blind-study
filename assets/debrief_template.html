@@ -1,0 +1,705 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="cinema">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>__PAGE_TITLE__</title>
+  <style>
+    /* Velvet Cinema Art Monograph — Director Visual Debrief Report (v2.0) */
+    :root {
+      --bg: #11100f;
+      --bg-elev: #181614;
+      --bg-card: #1c1917;
+      --bg-glow: rgba(214, 179, 124, 0.085);
+      --ink: #f1ece2;
+      --ink-2: #a89f92;
+      --ink-3: #70695f;
+      --rule: rgba(241, 236, 226, 0.10);
+      --rule-strong: rgba(241, 236, 226, 0.22);
+      --gold: #cfa365;
+      --gold-soft: rgba(207, 163, 101, 0.14);
+      --crimson: #c74b40;
+      --crimson-soft: rgba(199, 75, 64, 0.14);
+      --ok: #67c494;
+      --ok-soft: rgba(103, 196, 148, 0.13);
+      --frame-halo: 0 26px 80px rgba(0, 0, 0, 0.8), 0 0 0 1px rgba(241, 236, 226, 0.12);
+      --serif: "Songti SC", "STSong", "Noto Serif CJK SC", "Source Han Serif SC", Georgia, serif;
+      --sans: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      --frame-ar: __ASPECT_RATIO__;
+    }
+
+    [data-theme="paper"] {
+      --bg: #ede7dc;
+      --bg-elev: #e4dccd;
+      --bg-card: #f5f0e7;
+      --bg-glow: rgba(184, 59, 48, 0.04);
+      --ink: #1b1916;
+      --ink-2: #5b554c;
+      --ink-3: #8c8478;
+      --rule: rgba(27, 25, 22, 0.12);
+      --rule-strong: rgba(27, 25, 22, 0.26);
+      --gold: #94631e;
+      --gold-soft: rgba(148, 99, 30, 0.12);
+      --crimson: #a32e24;
+      --crimson-soft: rgba(163, 46, 36, 0.10);
+      --ok: #256f49;
+      --ok-soft: rgba(37, 111, 73, 0.10);
+      --frame-halo: 0 20px 55px rgba(26, 22, 16, 0.16), 0 0 0 1px rgba(27, 25, 22, 0.12);
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+    html { -webkit-text-size-adjust: 100%; overflow-x: clip; scroll-behavior: smooth; }
+    body {
+      margin: 0; padding: 0; overflow-x: clip;
+      background-color: var(--bg);
+      background-image: radial-gradient(ellipse 75% 36% at 50% 0%, var(--bg-glow) 0%, transparent 72%);
+      color: var(--ink);
+      font-family: var(--sans);
+      font-size: 14px;
+      line-height: 1.68;
+      min-height: 100vh;
+      -webkit-font-smoothing: antialiased;
+      transition: background-color 240ms ease, color 240ms ease;
+    }
+    body::before {
+      content: "";
+      position: fixed; inset: 0; z-index: 0; pointer-events: none;
+      opacity: 0.04;
+      background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 180 180' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.88' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+    }
+    ::selection { background: var(--gold); color: #11100f; }
+
+    .page {
+      position: relative; z-index: 1;
+      max-width: 1020px;
+      margin: 0 auto;
+      padding: 28px 20px 84px;
+    }
+    @media (min-width: 760px) { .page { padding: 40px 44px 96px; } }
+
+    .masthead {
+      display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 14px 20px;
+      padding-bottom: 18px; border-bottom: 1px solid var(--rule-strong);
+    }
+    .mast-kicker {
+      display: flex; flex-wrap: wrap; align-items: center; gap: 10px;
+      font-family: var(--mono); font-size: 11.5px; letter-spacing: 0.08em; color: var(--gold);
+      text-transform: uppercase;
+    }
+    .avg-badge {
+      padding: 2px 8px; border: 1px solid var(--gold); border-radius: 2px;
+      background: var(--gold-soft); color: var(--gold); font-weight: 600; letter-spacing: 0.04em;
+    }
+    .mast-left h1 {
+      margin: 5px 0 6px;
+      font-family: var(--serif); font-weight: 500;
+      font-size: clamp(24px, 3vw, 31px); letter-spacing: 0.03em; line-height: 1.2;
+    }
+    .mast-sub { font-size: 13.5px; color: var(--ink-2); max-width: 68ch; }
+    .mast-right {
+      display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px;
+      font-size: 12.5px; color: var(--ink-2);
+    }
+    .text-btn {
+      background: none; border: none; padding: 0; font: inherit; color: var(--ink-2); cursor: pointer;
+      transition: color 150ms ease;
+    }
+    .text-btn:hover { color: var(--ink); }
+    .text-btn.active { color: var(--gold); font-weight: 500; }
+    .sep { color: var(--rule-strong); user-select: none; }
+
+    /* Executive Summary & 8-Dimension Cinema Matrix */
+    .summary-section { margin-top: 26px; display: flex; flex-direction: column; gap: 20px; }
+    .verdict-lead {
+      margin: 0; padding: 18px 22px;
+      background: var(--bg-elev); border-left: 2px solid var(--gold);
+      font-family: var(--serif); font-size: 16.5px; line-height: 1.7; color: var(--ink);
+    }
+
+    /* Film Pacing Rhythm Bar Chart (click any bar to jump to that shot) */
+    .rhythm-box {
+      padding: 14px 16px 12px; background: var(--bg-elev); border: 1px solid var(--rule); border-radius: 2px;
+      display: flex; flex-direction: column; gap: 8px;
+    }
+    .rhythm-head {
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 8px;
+      font-size: 12px; color: var(--ink-3);
+    }
+    .rhythm-head strong { color: var(--ink-2); font-weight: 600; }
+    .rhythm-bars {
+      display: flex; align-items: flex-end; gap: 2px; height: 48px; width: 100%;
+    }
+    .r-bar {
+      flex: 1 1 0; min-width: 2px; border: none; padding: 0; cursor: pointer;
+      background: var(--rule-strong); border-radius: 1px 1px 0 0;
+      transition: background-color 140ms ease, opacity 140ms ease;
+    }
+    .r-bar.cat-master { background: var(--gold); }
+    .r-bar.cat-habit { background: var(--crimson); }
+    .r-bar.cat-win { background: var(--ok); }
+    .r-bar:hover { opacity: 0.75; }
+
+    .dim-grid {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(225px, 1fr)); gap: 12px;
+    }
+    .dim-card {
+      padding: 14px 15px; background: var(--bg-elev); border: 1px solid var(--rule); border-radius: 2px;
+      display: flex; flex-direction: column; gap: 7px; min-width: 0;
+    }
+    .dim-top { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+    .dim-name { font-size: 12.5px; font-weight: 600; color: var(--ink); line-height: 1.35; min-width: 0; }
+    .dim-score {
+      font-family: var(--mono); font-size: 12.5px; font-weight: 600; color: var(--gold);
+      white-space: nowrap; flex-shrink: 0;
+    }
+    .dim-score.low { color: var(--crimson); }
+    .dim-score.high { color: var(--ok); }
+    .dim-bar { width: 100%; height: 3px; background: var(--rule); overflow: hidden; }
+    .dim-fill { height: 100%; background: var(--gold); }
+    .dim-fill.low { background: var(--crimson); }
+    .dim-fill.high { background: var(--ok); }
+    .dim-desc {
+      margin: 0; font-size: 12.5px; color: var(--ink-2); line-height: 1.55;
+      overflow-wrap: anywhere; word-break: break-word;
+    }
+
+    .dual-box {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px;
+    }
+    .panel {
+      padding: 18px 20px; background: var(--bg-elev); border: 1px solid var(--rule); border-radius: 2px;
+      display: flex; flex-direction: column; gap: 12px;
+    }
+    .panel.ok { border-top: 2px solid var(--ok); }
+    .panel.warn { border-top: 2px solid var(--crimson); }
+    .panel h2 {
+      margin: 0; font-family: var(--serif); font-size: 16px; font-weight: 500; letter-spacing: 0.03em;
+    }
+    .panel.ok h2 { color: var(--ok); }
+    .panel.warn h2 { color: var(--crimson); }
+    .diag-list { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 10px; }
+    .diag-item { font-size: 13.5px; color: var(--ink-2); line-height: 1.62; overflow-wrap: anywhere; }
+    .diag-item strong { color: var(--ink); font-weight: 600; }
+    .shot-pill {
+      display: inline-block; margin: 4px 5px 0 0; padding: 1px 7px;
+      font-family: var(--mono); font-size: 11.5px; color: var(--gold);
+      background: var(--gold-soft); border: 1px solid transparent; border-radius: 2px;
+      cursor: pointer; text-decoration: none; transition: border-color 140ms ease;
+    }
+    .shot-pill:hover { border-color: var(--gold); }
+
+    /* Sticky Filter Bar */
+    .filter-bar {
+      position: sticky; top: 0; z-index: 20;
+      margin: 34px 0 22px; padding: 12px 0;
+      background: color-mix(in srgb, var(--bg) 92%, transparent);
+      backdrop-filter: blur(10px);
+      border-top: 1px solid var(--rule-strong); border-bottom: 1px solid var(--rule);
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
+    }
+    .filters { display: flex; flex-wrap: wrap; gap: 8px; }
+    .f-btn {
+      padding: 6px 13px; border-radius: 2px; border: 1px solid var(--rule-strong);
+      background: transparent; color: var(--ink-2); font: inherit; font-size: 12.5px; cursor: pointer;
+      transition: all 150ms ease;
+    }
+    .f-btn:hover { border-color: var(--gold); color: var(--ink); }
+    .f-btn.active { background: var(--gold); border-color: var(--gold); color: #11100f; font-weight: 600; }
+    .filter-stat { font-family: var(--mono); font-size: 12px; color: var(--ink-3); }
+
+    /* Shot Review Cards */
+    .cards { display: flex; flex-direction: column; gap: 42px; }
+    .shot-card {
+      display: flex; flex-direction: column; gap: 16px;
+      padding-bottom: 36px; border-bottom: 1px solid var(--rule);
+      scroll-margin-top: 72px;
+    }
+    .sc-head {
+      display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 10px;
+    }
+    .sc-head-left { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+    .sc-num { font-family: var(--serif); font-size: 28px; color: var(--gold); line-height: 1; font-variant-numeric: tabular-nums; }
+    .sc-title { margin: 0; font-family: var(--serif); font-size: 18.5px; font-weight: 500; }
+    .sc-meta { font-family: var(--mono); font-size: 12px; color: var(--ink-3); }
+    .tag {
+      padding: 2px 9px; border-radius: 2px; font-size: 11.5px; font-weight: 600; letter-spacing: 0.03em;
+    }
+    .tag-master { background: var(--gold-soft); color: var(--gold); }
+    .tag-habit { background: var(--crimson-soft); color: var(--crimson); }
+    .tag-win { background: var(--ok-soft); color: var(--ok); }
+    .tag-std { background: var(--rule); color: var(--ink-2); }
+
+    /* Calibrated Zero-Crop Frame Player */
+    .frame-box {
+      position: relative; width: 100%; aspect-ratio: var(--frame-ar);
+      background: #050506; overflow: hidden; margin: 0; border-radius: 2px;
+      box-shadow: var(--frame-halo);
+    }
+    .frame-box img, .frame-box video {
+      position: absolute; inset: 0; width: 100%; height: 100%;
+      object-fit: contain; display: block;
+    }
+    .frame-box video { z-index: 2; background: #000; transition: opacity 70ms ease; }
+    .play-btn {
+      position: absolute; top: 14px; right: 14px; z-index: 6;
+      display: inline-flex; align-items: center; gap: 6px;
+      padding: 6px 14px; border-radius: 999px;
+      border: 1px solid rgba(241, 236, 226, 0.28);
+      background: rgba(14, 13, 12, 0.65); backdrop-filter: blur(10px);
+      color: #f3efe7; font-family: var(--mono); font-variant-numeric: tabular-nums;
+      font-size: 12px; font-weight: 500; cursor: pointer; transition: all 160ms ease;
+    }
+    .play-btn:hover, .play-btn.playing { background: var(--gold); border-color: var(--gold); color: #11100f; }
+    .play-btn svg { width: 10px; height: 10px; fill: currentColor; flex-shrink: 0; }
+    .clip-track { position: absolute; left: 0; right: 0; bottom: 0; height: 2.5px; z-index: 6; background: rgba(255,255,255,0.14); }
+    .clip-fill { height: 100%; width: 0%; background: var(--gold); }
+
+    .beat-line {
+      font-size: 13px; color: var(--ink-3); padding: 8px 12px;
+      background: var(--bg-elev); border-radius: 2px;
+    }
+    .beat-line strong { color: var(--ink-2); font-weight: 500; margin-right: 6px; }
+
+    .compare-grid {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 12px;
+    }
+    .cmp-box {
+      padding: 14px 16px; background: var(--bg-card); border: 1px solid var(--rule); border-radius: 2px;
+    }
+    .cmp-label {
+      font-family: var(--mono); font-size: 11px; letter-spacing: 0.06em; color: var(--ink-3);
+      margin-bottom: 6px; display: block;
+    }
+    .cmp-box.mine { border-left: 2px solid var(--ink-3); }
+    .cmp-box.orig { border-left: 2px solid var(--gold); }
+    .cmp-text { margin: 0; font-size: 13.5px; color: var(--ink); line-height: 1.65; }
+    .cmp-raw { margin: 6px 0 0; font-size: 11.5px; color: var(--ink-3); }
+
+    /* Fine-grained Multi-Dimension Breakdown (clean 2-col grid; odd last item spans full row) */
+    .micro-grid { display: grid; grid-template-columns: 1fr; gap: 10px; }
+    @media (min-width: 700px) {
+      .micro-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .micro-grid .micro-item:last-child:nth-child(odd) { grid-column: 1 / -1; }
+    }
+    .micro-item {
+      padding: 11px 14px; background: var(--bg-elev); border: 1px solid var(--rule); border-radius: 2px;
+      font-size: 13px; color: var(--ink-2); line-height: 1.6; overflow-wrap: anywhere;
+    }
+    .micro-item b { color: var(--gold); font-weight: 600; margin-right: 6px; }
+
+    .prompt-upgrade {
+      padding: 13px 16px; background: var(--gold-soft); border-left: 2px solid var(--gold); border-radius: 2px;
+      font-size: 13.5px; color: var(--ink); line-height: 1.65;
+    }
+    .pu-head {
+      display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 5px;
+    }
+    .pu-label {
+      font-family: var(--mono); font-size: 11px; color: var(--gold);
+      letter-spacing: 0.06em; font-weight: 600;
+    }
+    .copy-mini {
+      padding: 2px 9px; border-radius: 2px; border: 1px solid var(--gold);
+      background: transparent; color: var(--gold); font: inherit; font-size: 11.5px; cursor: pointer;
+      transition: all 140ms ease;
+    }
+    .copy-mini:hover { background: var(--gold); color: #11100f; }
+
+    /* Prescription Footer */
+    .rx-section {
+      margin-top: 46px; padding: 24px 26px;
+      background: var(--bg-elev); border: 1px solid var(--rule-strong); border-top: 2px solid var(--gold);
+      border-radius: 2px;
+    }
+    .rx-section h2 { margin: 0 0 14px; font-family: var(--serif); font-size: 20px; font-weight: 500; color: var(--gold); }
+    .rx-list { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 12px; }
+    .rx-list li { font-size: 14px; color: var(--ink-2); line-height: 1.68; }
+    .rx-list li strong { color: var(--ink); }
+
+    .credit-line {
+      margin-top: 40px; padding-top: 16px; border-top: 1px solid var(--rule);
+      display: flex; flex-wrap: wrap; justify-content: space-between; gap: 10px;
+      font-size: 12.5px; color: var(--ink-3);
+    }
+    .credit-line strong { color: var(--ink-2); font-weight: 500; }
+    .credit-line a { color: var(--gold); text-decoration: none; border-bottom: 1px solid var(--gold-soft); }
+
+    .back-top {
+      position: fixed; right: 20px; bottom: 22px; z-index: 30;
+      padding: 7px 12px; border-radius: 999px;
+      border: 1px solid var(--rule-strong); background: color-mix(in srgb, var(--bg-elev) 88%, transparent);
+      backdrop-filter: blur(8px); color: var(--ink-2); font-size: 12px; cursor: pointer;
+      transition: border-color 140ms ease, color 140ms ease;
+    }
+    .back-top:hover { border-color: var(--gold); color: var(--gold); }
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+  <main class="page" id="top">
+    <header class="masthead">
+      <div class="mast-left">
+        <div class="mast-kicker">
+          <span>Director Visual Debrief · 导演视觉复盘报告</span>
+          <span id="avg-badge" class="avg-badge"></span>
+        </div>
+        <h1>__HEADING_TITLE__</h1>
+        <div class="mast-sub">__SUBTITLE__</div>
+      </div>
+      <nav class="mast-right">
+        <button id="mute-btn" class="text-btn active" onclick="toggleMute()">声音开</button>
+        <span class="sep">/</span>
+        <button id="theme-btn" class="text-btn" onclick="toggleTheme()">纸面</button>
+      </nav>
+    </header>
+
+    <section class="summary-section">
+      <p id="verdict-lead" class="verdict-lead"></p>
+      <div class="rhythm-box">
+        <div class="rhythm-head">
+          <strong>原片全片时长节拍图（点击任意一根直跳该镜）</strong>
+          <span>金=大师破局 / 红=手癖警报 / 绿=我的高光 / 灰=常规对位</span>
+        </div>
+        <div id="rhythm-bars" class="rhythm-bars"></div>
+      </div>
+      <div id="dim-grid" class="dim-grid"></div>
+      <div class="dual-box">
+        <div class="panel ok">
+          <h2>你的真实直觉强项</h2>
+          <ul id="strengths-list" class="diag-list"></ul>
+        </div>
+        <div class="panel warn">
+          <h2>核心短板与惯性手癖</h2>
+          <ul id="weaknesses-list" class="diag-list"></ul>
+        </div>
+      </div>
+    </section>
+
+    <div class="filter-bar">
+      <div class="filters">
+        <button class="f-btn active" data-filter="key" onclick="setFilter('key', this)">分水岭精讲</button>
+        <button class="f-btn" data-filter="habit" onclick="setFilter('habit', this)">手癖警报</button>
+        <button class="f-btn" data-filter="master" onclick="setFilter('master', this)">大师破局差距</button>
+        <button class="f-btn" data-filter="win" onclick="setFilter('win', this)">我的高光</button>
+        <button class="f-btn" data-filter="all" onclick="setFilter('all', this)">全部镜头对照</button>
+      </div>
+      <span id="filter-stat" class="filter-stat"></span>
+    </div>
+
+    <section id="cards" class="cards"></section>
+
+    <section class="rx-section">
+      <h2>下期专项刻意练习处方</h2>
+      <ol id="rx-list" class="rx-list"></ol>
+    </section>
+
+    <footer class="credit-line">
+      <span>__CREDIT_HTML__</span>
+      __SOURCE_LINK_HTML__
+    </footer>
+  </main>
+
+  <button class="back-top" onclick="window.scrollTo({top:0,behavior:'smooth'})">↑ 顶部</button>
+  <script type="text/plain" id="embedded-video-b64">__MP4_B64__</script>
+
+  <script>
+    const REPORT = __REPORT_JSON__;
+    const PLAY_SVG = '<svg viewBox="0 0 12 12"><path d="M2.5 1.8l8 4.2-8 4.2V1.8z"/></svg>';
+    const STOP_SVG = '<svg viewBox="0 0 12 12"><rect x="2.2" y="2.2" width="7.6" height="7.6" rx="1"/></svg>';
+    const REPLAY_SVG = '<svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M9.8 6a3.8 3.8 0 1 1-1.1-2.7"/><path d="M9.8 1.8v2.2H7.6"/></svg>';
+    const PAD_LEN = REPORT.shots.length >= 100 ? 3 : 2;
+
+    let currentFilter = "key";
+    let isMuted = false;
+    let videoBlobUrl = null;
+    let sharedVideo = null;
+    let playingNum = null;
+    let rafId = null;
+    let vfcId = null;
+
+    function esc(s) {
+      return String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+    }
+    function escRich(s) {
+      return esc(s).replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>");
+    }
+    function normNum(n) {
+      const s = String(n == null ? "" : n).trim();
+      return /^\d+$/.test(s) ? s.padStart(PAD_LEN, "0") : s;
+    }
+
+    function getVideoUrl() {
+      if (videoBlobUrl) return videoBlobUrl;
+      const el = document.getElementById("embedded-video-b64");
+      if (!el || !el.textContent.trim()) return null;
+      const bin = atob(el.textContent.trim());
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      videoBlobUrl = URL.createObjectURL(new Blob([bytes], { type: "video/mp4" }));
+      return videoBlobUrl;
+    }
+
+    function ensureVideo() {
+      if (sharedVideo) return sharedVideo;
+      const url = getVideoUrl();
+      if (!url) return null;
+      const v = document.createElement("video");
+      v.src = url; v.preload = "auto"; v.playsInline = true;
+      v.setAttribute("playsinline", ""); v.setAttribute("webkit-playsinline", "");
+      v.muted = isMuted; v.style.opacity = "0";
+      sharedVideo = v;
+      return v;
+    }
+
+    function stopClip(resetBar) {
+      if (rafId) { cancelAnimationFrame(rafId); rafId = null; }
+      if (vfcId !== null && sharedVideo && sharedVideo.cancelVideoFrameCallback) {
+        try { sharedVideo.cancelVideoFrameCallback(vfcId); } catch (e) {}
+        vfcId = null;
+      }
+      if (sharedVideo) {
+        try { sharedVideo.pause(); } catch (e) {}
+        sharedVideo.style.opacity = "0";
+        if (sharedVideo.parentNode) sharedVideo.parentNode.removeChild(sharedVideo);
+      }
+      if (playingNum !== null) {
+        const s = REPORT.shots.find(x => x.num === playingNum);
+        const b = document.getElementById("play-btn-" + playingNum);
+        const f = document.getElementById("clip-fill-" + playingNum);
+        if (b && s) { b.classList.remove("playing"); b.innerHTML = PLAY_SVG + '<span>' + s.dur + '</span>'; }
+        if (f && resetBar) f.style.width = "0%";
+      }
+      playingNum = null;
+    }
+
+    function togglePlayShot(num) {
+      const k = normNum(num);
+      if (playingNum === k) { stopClip(true); return; }
+      stopClip(true);
+      const v = ensureVideo();
+      const s = REPORT.shots.find(x => x.num === k);
+      if (!v || !s) return;
+      const box = document.getElementById("frame-box-" + k);
+      const btn = document.getElementById("play-btn-" + k);
+      const fill = document.getElementById("clip-fill-" + k);
+      if (!box || !btn) return;
+
+      playingNum = k;
+      v.muted = isMuted; v.style.opacity = "0";
+      box.appendChild(v);
+      btn.classList.add("playing");
+      btn.innerHTML = STOP_SVG + '<span>停止</span>';
+      if (fill) fill.style.width = "0%";
+
+      const startSec = s.t0 + 0.015;
+      const stopSec = Math.max(startSec + 0.06, s.t1 - 0.075);
+      const span = Math.max(0.08, stopSec - startSec);
+
+      const finishClip = () => {
+        if (playingNum !== k) return;
+        try { v.pause(); } catch (e) {}
+        v.style.opacity = "0";
+        if (fill) fill.style.width = "100%";
+        if (rafId) { cancelAnimationFrame(rafId); rafId = null; }
+        if (vfcId !== null && v.cancelVideoFrameCallback) {
+          try { v.cancelVideoFrameCallback(vfcId); } catch (e) {}
+          vfcId = null;
+        }
+        if (v.parentNode) v.parentNode.removeChild(v);
+        btn.classList.remove("playing");
+        btn.innerHTML = REPLAY_SVG + '<span>' + s.dur + '</span>';
+        playingNum = null;
+      };
+
+      const startPlayback = () => {
+        if (playingNum !== k) return;
+        let revealed = false;
+        const p = v.play(); if (p && p.catch) p.catch(() => {});
+        const checkProgress = (ct) => {
+          if (playingNum !== k) return true;
+          if (!revealed && ct >= s.t0 - 0.01) { revealed = true; v.style.opacity = "1"; }
+          if (fill) fill.style.width = Math.min(100, Math.max(0, ((ct - startSec) / span) * 100)).toFixed(1) + "%";
+          if (ct >= stopSec || v.ended) { finishClip(); return true; }
+          return false;
+        };
+        if (v.requestVideoFrameCallback) {
+          const onFrame = (now, meta) => { vfcId = null; if (!checkProgress(meta.mediaTime)) vfcId = v.requestVideoFrameCallback(onFrame); };
+          vfcId = v.requestVideoFrameCallback(onFrame);
+        }
+        const tick = () => { if (playingNum !== k) return; if (!checkProgress(v.currentTime)) rafId = requestAnimationFrame(tick); };
+        rafId = requestAnimationFrame(tick);
+      };
+
+      const seek = () => {
+        const onSeeked = () => { v.removeEventListener("seeked", onSeeked); startPlayback(); };
+        v.addEventListener("seeked", onSeeked);
+        try { v.currentTime = startSec; } catch (e) { v.removeEventListener("seeked", onSeeked); startPlayback(); }
+      };
+      if (v.readyState >= 1) seek();
+      else { const onMeta = () => { v.removeEventListener("loadedmetadata", onMeta); seek(); }; v.addEventListener("loadedmetadata", onMeta); v.load(); }
+    }
+
+    function copyPrompt(num, btn) {
+      const s = REPORT.shots.find(x => x.num === normNum(num));
+      if (!s || !s.aiPromptDemo) return;
+      const done = () => {
+        const old = btn.textContent;
+        btn.textContent = "已复制";
+        setTimeout(() => { btn.textContent = old; }, 1600);
+      };
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(s.aiPromptDemo).then(done).catch(() => fallbackCopy(s.aiPromptDemo, done));
+      } else { fallbackCopy(s.aiPromptDemo, done); }
+    }
+
+    function fallbackCopy(txt, cb) {
+      const ta = document.createElement("textarea");
+      ta.value = txt; document.body.appendChild(ta); ta.select();
+      document.execCommand("copy"); document.body.removeChild(ta);
+      cb();
+    }
+
+    function toggleMute() {
+      isMuted = !isMuted;
+      if (sharedVideo) sharedVideo.muted = isMuted;
+      const b = document.getElementById("mute-btn");
+      b.textContent = isMuted ? "已静音" : "声音开";
+      b.classList.toggle("active", !isMuted);
+    }
+
+    function toggleTheme() {
+      const root = document.documentElement;
+      const next = root.getAttribute("data-theme") === "cinema" ? "paper" : "cinema";
+      root.setAttribute("data-theme", next);
+      document.getElementById("theme-btn").textContent = next === "cinema" ? "纸面" : "影厅";
+    }
+
+    function jumpToShot(num) {
+      const k = normNum(num);
+      let el = document.getElementById("shot-" + k);
+      if (!el) {
+        const allBtn = document.querySelector('.f-btn[data-filter="all"]');
+        setFilter("all", allBtn);
+        el = document.getElementById("shot-" + k);
+      }
+      if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+
+    function renderSummary() {
+      const scores = REPORT.dimensions.map(d => Number(d.score) || 0);
+      const avg = scores.length ? (scores.reduce((a, b) => a + b, 0) / scores.length) : 0;
+      document.getElementById("avg-badge").textContent = "8 维均分 " + avg.toFixed(1) + " / 10";
+      document.getElementById("verdict-lead").innerHTML = escRich(REPORT.executiveVerdict);
+
+      // Pacing rhythm bar chart
+      const durs = REPORT.shots.map(s => Math.max(0.2, s.t1 - s.t0));
+      const maxD = Math.max.apply(null, durs.concat([1]));
+      document.getElementById("rhythm-bars").innerHTML = REPORT.shots.map((s, idx) => {
+        const hPct = Math.max(10, Math.round((Math.sqrt(durs[idx]) / Math.sqrt(maxD)) * 100));
+        return '<button class="r-bar cat-' + esc(s.category) + '" style="height:' + hPct + '%" ' +
+               'onclick="jumpToShot(\'' + esc(s.num) + '\')" title="镜 ' + esc(s.num) + ' · ' + esc(s.dur) + ' · ' + esc(s.title) + '"></button>';
+      }).join("");
+
+      document.getElementById("dim-grid").innerHTML = REPORT.dimensions.map(d => {
+        const cls = d.score >= 7.5 ? "high" : (d.score <= 5.5 ? "low" : "");
+        return '<div class="dim-card">' +
+          '<div class="dim-top"><span class="dim-name">' + esc(d.name) + '</span><span class="dim-score ' + cls + '">' + Number(d.score).toFixed(1) + ' / 10</span></div>' +
+          '<div class="dim-bar"><div class="dim-fill ' + cls + '" style="width:' + Math.min(100, d.score * 10) + '%"></div></div>' +
+          '<p class="dim-desc">' + escRich(d.verdict) + '</p></div>';
+      }).join("");
+
+      const renderDiag = (items) => items.map(it => {
+        const pills = (it.shots || []).map(n => {
+          const kn = normNum(n);
+          return '<button class="shot-pill" onclick="jumpToShot(\'' + esc(kn) + '\')">镜 ' + esc(kn) + '</button>';
+        }).join("");
+        return '<li class="diag-item"><strong>' + esc(it.title) + '：</strong>' + escRich(it.detail) + (pills ? '<div>' + pills + '</div>' : '') + '</li>';
+      }).join("");
+
+      document.getElementById("strengths-list").innerHTML = renderDiag(REPORT.strengths);
+      document.getElementById("weaknesses-list").innerHTML = renderDiag(REPORT.weaknesses);
+
+      document.getElementById("rx-list").innerHTML = REPORT.prescriptions.map(rx =>
+        '<li><strong>' + esc(rx.title) + '：</strong>' + escRich(rx.rule) + '</li>'
+      ).join("");
+
+      // Populate live shot counts on filter tabs
+      const counts = {
+        key: REPORT.shots.filter(s => s.isKey).length,
+        habit: REPORT.shots.filter(s => s.category === "habit").length,
+        master: REPORT.shots.filter(s => s.category === "master").length,
+        win: REPORT.shots.filter(s => s.category === "win").length,
+        all: REPORT.shots.length,
+      };
+      const labels = { key: "分水岭精讲", habit: "手癖警报", master: "大师破局差距", win: "我的高光", all: "全部镜头对照" };
+      document.querySelectorAll(".f-btn").forEach(b => {
+        const f = b.getAttribute("data-filter");
+        if (labels[f]) b.textContent = labels[f] + " (" + counts[f] + ")";
+      });
+    }
+
+    function tagMeta(cat) {
+      if (cat === "master") return ["大师破局差距", "tag-master"];
+      if (cat === "habit") return ["手癖警报", "tag-habit"];
+      if (cat === "win") return ["我的高光", "tag-win"];
+      return ["逐镜对位", "tag-std"];
+    }
+
+    function setFilter(f, btn) {
+      currentFilter = f;
+      document.querySelectorAll(".f-btn").forEach(b => b.classList.remove("active"));
+      if (btn) btn.classList.add("active");
+      renderCards();
+    }
+
+    function renderCards() {
+      stopClip(true);
+      const list = REPORT.shots.filter(s => {
+        if (currentFilter === "all") return true;
+        if (currentFilter === "key") return s.isKey;
+        return s.category === currentFilter;
+      });
+      document.getElementById("filter-stat").textContent = "当前显示 " + list.length + " / " + REPORT.shots.length + " 镜";
+
+      document.getElementById("cards").innerHTML = list.map(s => {
+        const [tLabel, tCls] = tagMeta(s.category);
+        const microHtml = (s.dimensions && s.dimensions.length)
+          ? '<div class="micro-grid">' + s.dimensions.map(m => '<div class="micro-item"><b>' + esc(m.label) + '</b>' + escRich(m.text) + '</div>').join("") + '</div>'
+          : (s.quickNote ? '<div class="micro-item"><b>导演点评</b>' + escRich(s.quickNote) + '</div>' : '');
+        const upgradeHtml = s.aiPromptDemo
+          ? '<div class="prompt-upgrade"><div class="pu-head"><span class="pu-label">顺着你的直觉 · 精准 AI 导演指令示范</span><button class="copy-mini" onclick="copyPrompt(\'' + esc(s.num) + '\', this)">复制指令</button></div>' + escRich(s.aiPromptDemo) + '</div>'
+          : '';
+        const rawHint = (s.myIdeaRaw && s.myIdeaRaw !== s.myIdeaClean)
+          ? '<p class="cmp-raw">原始口述：' + esc(s.myIdeaRaw) + '</p>' : '';
+
+        return '<article class="shot-card" id="shot-' + esc(s.num) + '">' +
+          '<div class="sc-head">' +
+            '<div class="sc-head-left">' +
+              '<span class="sc-num">' + esc(s.num) + '</span>' +
+              '<h3 class="sc-title">' + esc(s.title) + '</h3>' +
+              '<span class="tag ' + tCls + '">' + tLabel + '</span>' +
+            '</div>' +
+            '<span class="sc-meta">' + esc(s.chap) + ' · ' + esc(s.start) + '—' + esc(s.end) + ' (' + esc(s.dur) + ')</span>' +
+          '</div>' +
+          '<figure class="frame-box" id="frame-box-' + esc(s.num) + '">' +
+            '<img src="' + s.img + '" alt="镜 ' + esc(s.num) + '" loading="lazy" />' +
+            '<button class="play-btn" id="play-btn-' + esc(s.num) + '" onclick="togglePlayShot(\'' + esc(s.num) + '\')">' + PLAY_SVG + '<span>' + esc(s.dur) + '</span></button>' +
+            '<div class="clip-track"><div class="clip-fill" id="clip-fill-' + esc(s.num) + '"></div></div>' +
+          '</figure>' +
+          (s.action ? '<div class="beat-line"><strong>剧本 Action</strong>' + esc(s.action) + '</div>' : '') +
+          '<div class="compare-grid">' +
+            '<div class="cmp-box mine"><span class="cmp-label">你的盲猜接法</span><p class="cmp-text">' + esc(s.myIdeaClean || "（开局首镜 / 未填）") + '</p>' + rawHint + '</div>' +
+            '<div class="cmp-box orig"><span class="cmp-label">原片实拍与调度意图</span><p class="cmp-text">' + escRich(s.origNote) + '</p></div>' +
+          '</div>' +
+          microHtml +
+          upgradeHtml +
+        '</article>';
+      }).join("");
+    }
+
+    renderSummary();
+    renderCards();
+  </script>
+</body>
+</html>

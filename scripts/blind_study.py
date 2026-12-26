@@ -29,6 +29,7 @@ from pathlib import Path
 
 SKILL_DIR = Path(__file__).resolve().parent.parent
 TEMPLATE_PATH = SKILL_DIR / "assets" / "template.html"
+DEBRIEF_TEMPLATE_PATH = SKILL_DIR / "assets" / "debrief_template.html"
 BANLIST_PATH = SKILL_DIR / "references" / "spoiler_banlist.json"
 CHROME_BIN = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
 
@@ -610,10 +611,15 @@ def build_default_prompt(film_title, shot_count, director_hint=""):
     who = f"原片导演{director_hint}" if director_hint else "原片导演"
     return (
         f"你现在是我的实战派电影导演教练。请结合我在这份《{film_title}》{shot_count} 镜盲猜记录里写的接镜思路与原片对照"
-        "（见下方记录或 HTML 内的 JSON），说人话、直接给硬核复盘：\n"
-        "1. 挑毛病：指出我写过的镜头里有哪些越轴、跳切生硬、空间断层、站桩平视或节奏泄气的硬伤；\n"
-        "2. 提优化：不逼我照搬原片，顺着我的调度直觉给出怎么改机位、景别、声画先入或切点能拍得更狠；\n"
-        f"3. 找差异：对比我和{who}在视点、压迫感、信息差与节奏控制上的核心不同，总结我的个人视角倾向与短板。"
+        "（见下方记录或 HTML 内的 JSON），对照真实电影画面，严禁只回泛泛纯文字——必须用 frank-blind-study 的 debrief 模式生成一份「带满血原片画面 + 可单镜点播的视觉复盘报告 HTML」，从以下 8 个导演实战维度做显微级硬核复盘：\n"
+        "1. 景别与切换节奏：松紧起伏是否合理，该长镜死压时有没有乱切，该微切爆裂时有没有拖沓；\n"
+        "2. 构图与空间关系：前景/中景/后景三层纵深、大留白压迫、门框/镜子借景与轴线站位；\n"
+        "3. 机位角度与权力视点：仰俯高低位阶、主客观偷换、构图破格时机，抓出我的廉价手癖（如滥用荷兰角或站桩平视）；\n"
+        "4. 运镜与动势剪辑：推拉摇移与移焦是否带叙事动机，动势顺切与动作接力是否丝滑；\n"
+        "5. 光影与色调层次：主光方向、面部明暗光比、实景窗光/逆光与冷暖氛围切分（检查我是不是漏写光影导致大平光）；\n"
+        "6. 人物表演与微动作：眼神先动（Eye Life）、呼吸停顿、第三者无声反应与潜台词层次；\n"
+        "7. 剪辑节奏与声画结构：悬念信息差、假泄压弹簧、声音先入与配乐骤停急刹；\n"
+        f"8. AI 导演指令转化精度：对比我和{who}的核心差距，对最关键的 12–16 个分水岭镜头给出「顺着我的直觉升级后、可直接喂给 Seedance 等视频模型的精准中文导演指令示范」，并开出下期 2–3 条刻意练习禁令与处方。"
     )
 
 
@@ -744,6 +750,131 @@ def cmd_build(args):
 
 
 # ---------------------------------------------------------------------------
+# Subcommand: debrief (Visual Director Debrief HTML with full-res frames + playable video)
+# ---------------------------------------------------------------------------
+def cmd_debrief(args):
+    manifest = json.loads(Path(args.manifest).resolve().read_text(encoding="utf-8"))
+    debrief_in = json.loads(Path(args.debrief_json).resolve().read_text(encoding="utf-8"))
+    meta_in = json.loads(Path(args.meta_json).resolve().read_text(encoding="utf-8"))
+
+    cuts = manifest["cuts"]
+    segments = manifest.get("segments")
+    total_dur = manifest["total_dur"]
+    net_dur = manifest.get("net_dur") or total_dur
+    stills_dir = Path(manifest["stills_dir"])
+    mp4_path = Path(manifest["mp4_path"])
+
+    shots_orig = json.loads(Path(args.shots_json).resolve().read_text(encoding="utf-8")) if getattr(args, "shots_json", None) else None
+    shots_in = debrief_in["shots"]
+    expected_count = len(segments) if segments else len(cuts)
+    if len(shots_in) != expected_count:
+        print(f"ERROR: debrief shots ({len(shots_in)}) != manifest cuts ({expected_count})", file=sys.stderr)
+        sys.exit(1)
+
+    pad_width = 2 if len(shots_in) < 100 else 3
+    shots_out = []
+    for idx, item in enumerate(shots_in):
+        if segments:
+            t0, t1 = float(segments[idx][0]), float(segments[idx][1])
+        else:
+            t0 = cuts[idx]
+            t1 = cuts[idx + 1] if idx + 1 < len(cuts) else total_dur
+        cand3 = stills_dir / f"shot_{idx+1:03d}.jpg"
+        cand2 = stills_dir / f"shot_{idx+1:02d}.jpg"
+        img_path = cand3 if cand3.exists() else cand2
+        if not img_path.exists():
+            raise FileNotFoundError(f"Missing HD still for shot {idx+1}: {cand3}")
+        b64 = base64.b64encode(img_path.read_bytes()).decode("ascii")
+        # Auto-align action from shots_orig[idx-1].nextAction when --shots-json is passed
+        action_txt = item.get("action")
+        if (not action_txt) and shots_orig and idx > 0:
+            action_txt = shots_orig[idx - 1].get("nextAction") or ""
+        shots_out.append({
+            "num": f"{idx+1:0{pad_width}d}",
+            "t0": round(t0, 4),
+            "t1": round(t1, 4),
+            "start": fmt_tc(t0),
+            "end": fmt_tc(t1),
+            "dur": f"{(t1 - t0):.1f}s",
+            "chap": item["chap"],
+            "title": item["title"],
+            "action": action_txt or "",
+            "myIdeaClean": item.get("myIdeaClean", ""),
+            "myIdeaRaw": item.get("myIdeaRaw", ""),
+            "origNote": item.get("origNote", ""),
+            "category": item.get("category", "std"),
+            "isKey": bool(item.get("isKey", False)),
+            "dimensions": item.get("dimensions", []),
+            "quickNote": item.get("quickNote", ""),
+            "aiPromptDemo": item.get("aiPromptDemo", ""),
+            "img": f"data:image/jpeg;base64,{b64}",
+        })
+
+    report_payload = {
+        "executiveVerdict": debrief_in["executiveVerdict"],
+        "dimensions": debrief_in["dimensions"],
+        "strengths": debrief_in["strengths"],
+        "weaknesses": debrief_in["weaknesses"],
+        "prescriptions": debrief_in["prescriptions"],
+        "shots": shots_out,
+    }
+
+    mp4_b64 = base64.b64encode(mp4_path.read_bytes()).decode("ascii")
+    title = meta_in["title"]
+    dur_str = fmt_tc(net_dur).split(".")[0]
+    creator = meta_in.get("creator", "原视频素材")
+    source_url = meta_in.get("sourceUrl", "").strip()
+    ar_w = manifest.get("active_width") or manifest["still_width"]
+    ar_h = manifest.get("active_height") or manifest["still_height"]
+    key_count = sum(1 for s in shots_out if s["isKey"])
+
+    credit_html = f"原片参照：<strong>{html_lib.escape(creator)}</strong>（{dur_str} · {len(shots_out)} 镜 · {key_count} 镜深度精讲）"
+    source_link_html = (
+        f'<a href="{html_lib.escape(source_url, quote=True)}" target="_blank" rel="noopener noreferrer">网页看原视频 ↗</a>'
+        if source_url else ""
+    )
+
+    tpl = DEBRIEF_TEMPLATE_PATH.read_text(encoding="utf-8")
+    replacements = {
+        "__PAGE_TITLE__": html_lib.escape(f"{title} · 导演视觉复盘报告"),
+        "__HEADING_TITLE__": html_lib.escape(f"{title} · 导演视觉复盘"),
+        "__SUBTITLE__": html_lib.escape(debrief_in.get("subtitle", f"共完成 {len(shots_out)-1} 镜盲猜实战，按 8 大导演维度对照原片满血画面逐镜精析；每镜点右上角可单镜点播。")),
+        "__ASPECT_RATIO__": f"{ar_w} / {ar_h}",
+        "__CREDIT_HTML__": credit_html,
+        "__SOURCE_LINK_HTML__": source_link_html,
+        "__REPORT_JSON__": json.dumps(report_payload, ensure_ascii=False).replace("</", "<\\/"),
+        "__MP4_B64__": mp4_b64,
+    }
+    html_out = tpl
+    for k, v in replacements.items():
+        html_out = html_out.replace(k, v)
+
+    leftovers = re.findall(r"__[A-Z0-9_]+__", html_out)
+    if leftovers:
+        raise RuntimeError(f"Unreplaced debrief placeholders: {set(leftovers)}")
+    if "<script src=" in html_out or "<link " in html_out:
+        raise RuntimeError("External CDN/link tag detected in debrief HTML!")
+
+    scripts = re.findall(r"<script>(.*?)</script>", html_out, re.S)
+    with tempfile.NamedTemporaryFile(suffix=".js", mode="w", encoding="utf-8", delete=False) as tf:
+        tf.write("\n".join(scripts))
+        js_tmp = tf.name
+    try:
+        chk = subprocess.run(["node", "--check", js_tmp], capture_output=True, text=True)
+        if chk.returncode != 0:
+            raise RuntimeError(f"Debrief JS syntax check failed:\n{chk.stderr}")
+    finally:
+        os.unlink(js_tmp)
+
+    out_path = Path(args.out_html).resolve()
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    out_path.write_text(html_out, encoding="utf-8")
+    mb = out_path.stat().st_size / (1024 * 1024)
+    print(f"OK debrief -> {out_path} ({mb:.2f} MB)")
+    print(f"  {len(shots_out)} shots ({key_count} deep watershed dives) | aspect {ar_w}:{ar_h} | 0 external links | node --check PASS")
+
+
+# ---------------------------------------------------------------------------
 # Subcommand: preview
 # ---------------------------------------------------------------------------
 def cmd_preview(args):
@@ -805,6 +936,14 @@ def main():
     sb.add_argument("--out-html", required=True)
     sb.add_argument("--allow-skip-spoiler-check", action="store_true")
     sb.set_defaults(func=cmd_build)
+
+    sdb = sub.add_parser("debrief", help="Compile visual director debrief HTML with full-res frames & playable clips")
+    sdb.add_argument("--manifest", required=True, help="prep_manifest.json from prep")
+    sdb.add_argument("--debrief-json", required=True, help="8-dimension director debrief JSON")
+    sdb.add_argument("--meta-json", required=True)
+    sdb.add_argument("--shots-json", default="", help="Optional original shots.json to auto-align shots[i-1].nextAction")
+    sdb.add_argument("--out-html", required=True)
+    sdb.set_defaults(func=cmd_debrief)
 
     sv = sub.add_parser("preview", help="Headless Chrome screenshot verification")
     sv.add_argument("--html", required=True)
